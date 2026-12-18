@@ -18,6 +18,17 @@ A PyTorch research prototype for multi-temporal mangrove mapping from satellite 
 
 The run reports 25.3 million parameters. Its log says two Tesla T4 devices were visible, while training used one T4 with batch size 2 and gradient accumulation 2. The run disabled species, damage, and risk heads because their labels were absent.
 
+## Project timeline
+
+| Month/date | Repository milestone |
+|---|---|
+| February 2026 | Project work began (author-reported; no dated Git commit from February is preserved). |
+| 2026-11-09 | Earliest commit currently in Git history: v11.6.2. |
+| 2026-12-18 | v11.8.3 source and README snapshot committed. |
+| 2026-12-19 | The Kaggle output bundle was added to the repository. |
+
+Earlier v11.x version labels have no corresponding dated commits or release tags in this repository, so their dates are left unspecified.
+
 ## Archived run
 
 Dataset attached to the Kaggle kernel: **aayushraman07/fuckkn/mangrove-v11**. Eight AOIs were split geographically: five for training, two for validation, and one reserved test AOI. The artifacts contain validation metrics only; the reserved Zambezi test AOI has no reported evaluation.
