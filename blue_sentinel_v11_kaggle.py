@@ -1,6 +1,6 @@
 """
 ================================================================================
- BLUE SENTINEL APEX v11.6.2  "MANGROVE ECO-MONITOR — UNIFIED SPATIO-TEMPORAL SSM"
+ BLUE SENTINEL APEX v11.8.3  "MANGROVE ECO-MONITOR — UNIFIED SPATIO-TEMPORAL SSM"
  KAGGLE EDITION of blue-sentinel-v11.py — single self-contained file.
  Defaults already point at /kaggle/input/mangrove-v11/{train,val,test}/ and
  outputs land in /kaggle/working/. Tuned for a 16 GB T4 / P100 session
@@ -18,8 +18,9 @@
                                             # GEE export folder (blue_sentinel_
                                             # v11_raw TIFFs): packs it into
                                             # v11 NPZ scenes -> working/data
+        main(["benchmark", "--benchmark-batches", "30"])  # real-data timing
         main("train")                       # full training -> /kaggle/working
-        main(["train", "--resume"])          # continue after a 12h session cut
+        main(["train", "--resume"])          # exact micro-batch continuation
         main(["train", "--pretrain", "/kaggle/working/pretrain_encoder_v11.pt"])
         main("pretrain")                     # SimMIM SSL pretrain
         main(["eval", "--test-dir", "/kaggle/input/mangrove-v11/test"])
@@ -35,24 +36,24 @@
         main("train")
 
  NOTES
- - 'main' accepts a string or a list of CLI args (see argparse below); it
-   ignores unknown args so the notebook kernel's '-f <kernel.json>' can't
-   break it.
- - MULTI-GPU (2x T4): v11.4.7 restores DataParallel "mirror" mode across
-   both GPUs (32 GB combined VRAM) with the v11.4.2-era bugs fixed at the
-   root: per-replica autocast (torch autocast is thread-local, so the old
-   code silently ran replica 1 in fp32 -> the 2nd T4 OOM'd), CPU-side
-   DropPath RNG, and no forced allocator flags. Default batch is
-   VRAM-aware (1 sample/GPU on 16 GB cards -> batch 2, effective 4 with
-   grad_accum=2). OOM ladder: halve batch -> drop mirror -> halve
-   grad_accum. An illegal memory access aborts with a --no-mirror hint
-   (a poisoned CUDA context cannot be retried). --no-mirror = single GPU;
-   checkpoints stay single-GPU-portable (no 'module.' prefix).
- - 30 GB RAM: v11.4.6 streams folder scenes through a chunked patcher
-   (peak ~1 step array + a budget-sized tile buffer, not whole temporal cubes)
-   and auto-runs 2 dataloader workers on Kaggle so decompression overlaps
-   GPU compute (GPU stays busy, CPU no longer pegged at 100% alone).
-   --workers N overrides.
+ - 'main' accepts a string or a list of CLI args (see argparse below). Notebook
+   kernel arguments are ignored; unknown user options fail explicitly.
+ - MULTI-GPU (2x T4): v11.7 uses ONE T4 by default (batch=2, accum=2,
+   effective batch=4). DataParallel is an explicit experimental --mirror
+   option, never automatic. It does not pool VRAM and previously caused
+   host-RAM growth on Kaggle. --no-mirror is honored by every mode.
+ - EXACT RESUME: atomic last_v11.pt saves model/EMA/optimizer/scheduler/AMP/
+   task weights/RNG, epoch metrics and loader position. Mid-epoch resume
+   continues at the next micro-batch, not the next epoch. Legacy ambiguous
+   checkpoints require a fresh run. Full resume checkpoints are larger than
+   the old model-only files (roughly 350-450 MB at the production width).
+ - 30 GB RAM: streaming/resident scene loading, at most two workers with
+   prefetch=2, synchronous H2D copies and a process-tree PSS watchdog at
+   28 GB. --workers 0 and BS11_SCENE_CACHE_MB=2000 are low-memory fallbacks.
+ - CUDA SCAN: production-size training requires mamba-ssm. The pure-torch
+   fallback is for tiny diagnostics; --allow-slow-scan explicitly overrides
+   the safety check. OOM retries restore epoch-start state, halve micro-batch
+   and increase accumulation to preserve effective batch.
  - RAW GEE EXPORTS -> main(["build"]): if your dataset is the RAW Drive
    folder from gee_dataset_builder_v11.py Part A ({aoi}_{year}.tif +
    {aoi}_static.tif — however Drive split it across download parts),
@@ -120,6 +121,75 @@
       shared: if RSS still climbs with workers=0, 'anon' growing means
       heap/driver; any other growth means retained mappings — the next
       run pinpoints the retainer class definitively.
+  v11.8.0 (scientific labels + deep diagnostics) [KAGGLE EDITION]:
+    - Six classes: Other Tree Cover (5) prevents ordinary WorldCover forest
+      from being mislabeled Bare/Agri. Water class names are now honest:
+      Tidal/Seasonal Water (1), Permanent Water (2). Rare-patch sampling no
+      longer boosts dominant permanent water. Rufiji AOI moved into the delta.
+    - Raw SCL=0 nodata is replaced by the dataset mean after normalization,
+      preventing black exported borders from becoming a learned site cue.
+    - Full-AOI label coverage report before training: class counts, mangrove
+      fraction, change/recovery positives and GEDI support for every scene.
+    - Per-epoch JSONL diagnostics: every task loss, per-class IoU/support,
+      learned task weights, fixed-weight comparable segmentation loss, and
+      physical-unit MAEs. mIoU is logged with absent classes skipped AND zeroed.
+    - Change PR thresholds, precision/recall/best-F1 and score histograms are
+      resume-safe. Validation confusion matrix + diagnostic plots per epoch.
+
+  v11.8.1 (Kaggle ZIP prep loop fixes) [KAGGLE EDITION]:
+    - Early exit in prepare_kaggle_data when train/val dirs already resolved
+      and contain scenes (BS11_SKIP_PREP=1 or explicit --train-dir/--val-dir):
+      skips the full /kaggle/input ZIP scan and magic-byte sniff entirely.
+    - Extraction now writes the .bs11_extracted_zips marker BEFORE extractall
+      and removes it on any failure (disk full, corrupt zip, OOM), so partial
+      or failed extractions never silently retry on the next run.
+    - Prevents the infinite re-extraction loop when /kaggle/working hits the
+      ~19.5 GB cap during copytree/extractall.
+
+  v11.8.2 (flat AOI auto-split) [KAGGLE EDITION]:
+    - Detects flat AOI directory structure (AOIs directly containing scene
+      subdirectories with .npz files) under any /kaggle/input mount.
+    - Auto-creates train/val/test symlinks in /kaggle/working/data/ using
+      alphabetical 5/2/1 split (borneo, guayaquil, irrawaddy, mekong, papua |
+      rufiji, sundarbans | zambezi) — no spatial leakage.
+    - Works with datasets uploaded at arbitrary paths like
+      /kaggle/input/datasets/<user>/<dataset>/mangrove-v11/.
+    - Early exit still triggers when explicit --train-dir/--val-dir passed.
+
+  v11.8.3 (AOI=scene auto-split fix) [KAGGLE EDITION]:
+    - Handles the case where each top-level folder IS a scene (AOI folder
+      directly contains temporal step_*.npz files, no scene subdirectory).
+    - Detects both patterns: AOI/scene/step.npz AND AOI/step.npz.
+    - Your 8 AOIs (each with 5 temporal .npz files) now correctly split
+      5/2/1 into train/val/test symlinks.
+
+  v11.7.1 (measured 30-hour weekly plan) [KAGGLE EDITION]:
+    - Real T4 telemetry (~120 patches/hour at 256/T5/batch1) made the former
+      12-epoch plan impractical (~110-140 total hours). Defaults are now
+      192px/T3, 600 resampled patches/epoch, 8 epochs (phases 2/5/8).
+    - Keeps the full dim=96 architecture and all trained heads. Three dates
+      preserve first/middle/last observations and align with the 2020-2021
+      WorldCover transition; 192px retains 1.92 km spatial context.
+    - Validation capped at 600 patches; early stopping can save epochs 7-8.
+      Batch=2/accum=2 remains the initial plan, with exact clean OOM fallback.
+
+  v11.7.0 (safe Kaggle training / exact resume) [KAGGLE EDITION]:
+    - Single-GPU is the default on every multi-GPU host. DataParallel is an
+      explicit experiment (--mirror), never an implicit smoke-test path.
+    - Atomic, complete training checkpoints: optimizer/scheduler/AMP/task
+      weights/RNG plus exact micro-batch position and metric accumulators.
+      Interrupted epochs resume at the next batch, never the next epoch.
+    - OOM retries restore an epoch-start snapshot before reducing micro-batch;
+      accumulation preserves effective batch. OOM no longer repeats updates.
+    - Full-size CUDA training requires mamba-ssm unless the dangerously slow
+      fallback is explicitly enabled. No broad checkpoint-exception retries.
+    - Synchronous single-GPU H2D copies, bounded DataLoader prefetch and RSS
+      watchdog avoid the known DataParallel/pinned-host growth paths.
+    - Production-loop smoke coverage, partial-accumulation correction,
+      per-scene normalization sampling and phase-consistent validation.
+    - Phase 1 skips unused change/auxiliary decoders; deep VSS blocks can skip
+      activation checkpointing to recover otherwise wasted compute.
+
   v11.6.2 (training graphs + dataset visuals) [KAGGLE EDITION]:
     - NEW plot_training_curves(): report-ready 2x2 PNG from
       training_log.csv — loss (log), mIoU with best-epoch star, LR, aux
@@ -539,7 +609,7 @@
 """
 
 import os, re, gc, sys, json, glob, math, time, shutil, hashlib, argparse
-import platform, warnings, base64, zipfile, shlex
+import platform, warnings, base64, zipfile, shlex, io, random
 from dataclasses import dataclass, field, asdict
 from contextlib import nullcontext
 
@@ -563,7 +633,7 @@ torch._dynamo.config.suppress_errors = True
 
 warnings.filterwarnings("ignore", category=UserWarning)
 
-VERSION = "11.6.2"
+VERSION = "11.8.3"
 MIN_TORCH = (2, 1)
 
 try:
@@ -659,9 +729,9 @@ CH_S1 = slice(11, 15); CH_LBAND = slice(15, 17)
 CH_PRECIP = 17; CH_INUND = 18; CH_AUX = slice(19, 25)
 N_CH = 25
 
-CLASS_NAMES = ["Bare Earth/Agri", "Tidal Water", "Perm Flood",
-               "Deg. Mangrove", "Dense Mangrove"]
-CLASS_COLORS = ["#8B4513", "#00BFFF", "#191970", "#90EE90", "#006400"]
+CLASS_NAMES = ["Bare/Built/Agri", "Tidal/Seasonal Water", "Permanent Water",
+               "Deg. Mangrove", "Dense Mangrove", "Other Tree Cover"]
+CLASS_COLORS = ["#8B4513", "#00BFFF", "#191970", "#90EE90", "#006400", "#9ACD32"]
 
 
 # ==============================================================================
@@ -737,12 +807,84 @@ def wrap_mirror(model, enabled=True):
         MIRROR_ACTIVE = True
         print(f"  [gpu] mirror mode ON: DataParallel over {N_GPUS}x "
               f"{torch.cuda.get_device_name(0)} "
-              f"({N_GPUS * torch.cuda.get_device_properties(0).total_memory / (1 << 30):.0f} GB "
-              f"combined VRAM; per-GPU batch = batch_size / {N_GPUS}; "
+              f"({torch.cuda.get_device_properties(0).total_memory / (1 << 30):.0f} GB "
+              f"each; VRAM is NOT pooled; per-GPU batch = batch_size / {N_GPUS}; "
               f"in-forward autocast ON)")
     else:
         MIRROR_ACTIVE = False
     return model
+
+
+def _atomic_torch_save(payload, path):
+    """Never expose a partially-written checkpoint after a Kaggle session cut."""
+    directory = os.path.dirname(os.path.abspath(path))
+    os.makedirs(directory, exist_ok=True)
+    tmp = path + ".tmp"
+    try:
+        torch.save(payload, tmp)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
+def _seed_everything(seed):
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if DEVICE.type == "cuda":
+        torch.cuda.manual_seed_all(seed)
+
+
+def _capture_rng_state():
+    state = {
+        "python": random.getstate(),
+        "numpy": np.random.get_state(),
+        "torch": torch.get_rng_state(),
+    }
+    if DEVICE.type == "cuda":
+        state["cuda"] = torch.cuda.get_rng_state_all()
+    return state
+
+
+def _restore_rng_state(state):
+    if not state:
+        return
+    random.setstate(state["python"])
+    np.random.set_state(state["numpy"])
+    torch.set_rng_state(state["torch"].cpu())
+    if DEVICE.type == "cuda" and "cuda" in state:
+        # Restore only currently visible devices; saved extra GPU states are
+        # harmless when moving a single-GPU job between accelerator plans.
+        for index, value in enumerate(state["cuda"][:torch.cuda.device_count()]):
+            torch.cuda.set_rng_state(value.cpu(), device=index)
+
+
+def _move_batch_to_device(batch):
+    """Single-GPU synchronous copies avoid the CUDA host-caching allocator.
+
+    DataLoader workers still overlap decompression with GPU compute. Pinning and
+    non_blocking copies are deliberately not used on the known Kaggle leak path.
+    """
+    return {k: v.to(DEVICE, non_blocking=False) for k, v in batch.items()}
+
+
+def _assert_scan_is_safe(cfg):
+    """Prevent a full-size run from entering the memory-heavy torch fallback."""
+    if DEVICE.type != "cuda" or HAS_MAMBA or cfg.allow_slow_scan \
+            or os.environ.get("BS11_ALLOW_SLOW_SCAN") == "1":
+        return
+    # The fallback explicitly materializes (B*H*W, T, 2*dim, d_state) tensors.
+    elements = (cfg.batch_size * cfg.patch_size * cfg.patch_size
+                * cfg.temporal_steps * (2 * cfg.dim) * cfg.d_state)
+    estimated_gb = elements * 4 / 1e9
+    if cfg.patch_size >= 128 or estimated_gb > 1.0:
+        raise RuntimeError(
+            "mamba-ssm CUDA kernels are unavailable; refusing unsafe full-size "
+            f"fallback training (one temporal scan tensor is ~{estimated_gb:.1f} "
+            "GB, and several are required). Install mamba-ssm, use a small "
+            "patch for diagnostics, or explicitly set BS11_ALLOW_SLOW_SCAN=1 "
+            "if you understand the time/memory cost.")
 
 
 print(f"Blue Sentinel v{VERSION} | torch {torch.__version__} | {DEVICE} | "
@@ -766,20 +908,22 @@ class Config:
     train_dir: str = "/kaggle/input/mangrove-v11/train/"
     val_dir: str = "/kaggle/input/mangrove-v11/val/"
     test_dir: str = "/kaggle/input/mangrove-v11/test/"
-    patch_size: int = 256
+    # v11.7.1: measured-T4 budget plan (~30 h/week). 192 px retains 1.92 km
+    # context; 600 patches/epoch bounds large-AOI runtime and is resampled each epoch.
+    patch_size: int = 192
     train_stride: int = 128
-    max_train_patches: int = 8000
-    max_val_patches: int = 1200
+    max_train_patches: int = 600
+    max_val_patches: int = 600
     min_valid_frac: float = 0.30
     max_cloud_frac: float = 0.85
     ignore_label: int = 255
     invalid_scl: tuple = (0, 1, 2, 3, 7, 8, 9, 10, 11)
-    rare_classes: tuple = (2, 3)
+    rare_classes: tuple = (1, 3, 4)       # tidal + mangrove classes; water class 2 is dominant
     rare_boost: float = 4.0
-    num_classes: int = 5
+    num_classes: int = 6
     num_species: int = 3
     species_names: tuple = ("Avicennia", "Rhizophora", "Other")
-    temporal_steps: int = 5
+    temporal_steps: int = 3                 # first/middle/last: 2019/2021/2023
     max_time_gap_years: float = 20.0
     aux_names: tuple = ("elev", "slope", "ndvi_trend", "flood_freq",
                         "lst_trend", "s1_trend")
@@ -793,15 +937,18 @@ class Config:
     drop_path: float = 0.10
     ssm_chunk: int = 512
     grad_ckpt: bool = True
+    # Skip checkpointing for small/deep feature maps; their activation memory is
+    # modest and recomputing their scans only wastes quota.
+    ckpt_min_tokens: int = 4096
     change_widths: tuple = (128, 96, 64)
     time_embed_dim: int = 64
     head_dropout: float = 0.10
     deep_supervision: bool = True
     deep_supervision_weight: float = 0.3
     # curriculum
-    epochs: int = 12                      # v11.6.1: compressed curriculum for
-    phase1_end: int = 3                   # the 5-scene dataset + 45 h/week
-    phase2_end: int = 8                   # GPU budget (was 25/60/100)
+    epochs: int = 8                       # measured 30 h/week budget plan
+    phase1_end: int = 2                   # segmentation/free-supervision warmup
+    phase2_end: int = 5                   # auxiliary ramp, full loss for epochs 6-8
     phase2_lambda: float = 0.1
     lr: float = 1e-4
     final_lr: float = 1e-6
@@ -810,15 +957,16 @@ class Config:
     grad_clip: float = 1.0
     amp: bool = True
     ckpt_mamba: bool = True               # ckpt VSS even with CUDA kernels (VRAM)
-    mirror_gpus: bool = True              # DataParallel over >1 CUDA GPU (2x T4);
-                                          # per-GPU autocast + OOM-ladder fallback
+    mirror_gpus: bool = False             # DP is opt-in only; known Kaggle leak path
     precip_clip: float = 6000.0           # mm; monsoon sites exceed 2000
-    grad_accum: int = 2                   # gradient accumulation steps (effective batch = batch_size * grad_accum)
+    grad_accum: int = 2                   # effective batch = batch_size * grad_accum
     max_scene_pixels: int = 8_000_000     # inference RAM guard (<=30 GB RAM)
     resume: bool = False                  # continue from last_v11.pt
-    early_stop_patience: int = 5          # stop after N epochs without a new
-    early_stop_min_epoch: int = 8         # best val mIoU (armed AFTER the EMA
-                                          # warmup — val is EMA-based and lags)
+    checkpoint_steps: int = 50            # atomic mid-epoch save at optimizer boundary
+    host_rss_limit_mb: int = 28_000       # save + stop before Kaggle's 30 GB wall
+    allow_slow_scan: bool = False         # full-size CUDA fallback is unsafe/slow
+    early_stop_patience: int = 2          # earliest useful stop: epoch 6
+    early_stop_min_epoch: int = 4         # EMA 0.99 warms in ~100 optimizer steps
     ema_decay: float = 0.99               # v11.6.1: warms in ~1 epoch at the
                                           # compressed step counts (0.999 needed
                                           # ~16 epochs — val stayed EMA-lagged)
@@ -878,9 +1026,19 @@ class Config:
         return len(self.aux_names)
 
     def check(self):
-        assert self.patch_size % 32 == 0
-        assert self.temporal_steps >= 1
+        assert self.patch_size >= 32 and self.patch_size % 32 == 0
+        assert self.train_stride > 0 and self.temporal_steps >= 1
+        assert self.batch_size > 0 and self.grad_accum > 0
+        assert self.max_train_patches > 0 and self.max_val_patches > 0
+        assert self.checkpoint_steps > 0 and self.host_rss_limit_mb >= 0
+        assert self.ckpt_min_tokens >= 0
         assert self.epochs >= self.phase2_end >= self.phase1_end >= 1
+        assert self.early_stop_min_epoch >= 1 and self.early_stop_patience >= 1
+        if self.num_classes != len(CLASS_NAMES):
+            raise ValueError(
+                "v11.8 requires the six-class schema. Legacy five-class "
+                "checkpoints/configs must use v11.7.1 or be rebuilt.")
+        assert self.num_species == len(self.species_names)
         assert self.seg_loss in ("sce", "focal_dice")
         assert self.task_weighting in ("learned", "fixed")
         assert N_CH == 19 + self.aux_channels, "aux_names must have 6 entries"
@@ -922,12 +1080,16 @@ HEAD_REQUIRED_KEYS = {
 
 
 def dataset_fingerprint(scene_descs):
+    """Cheap, root-independent identity from relative paths and exact file sizes."""
     h = hashlib.sha256(); n = 0
+    paths = [p for _kind, p in scene_descs]
+    base = os.path.commonpath(paths) if paths else ""
     for kind, path in sorted(scene_descs, key=lambda d: d[1]):
         files = sorted(glob.glob(os.path.join(path, "*.npz"))) \
             if kind == "folder" else [path]
         for f in files:
-            h.update(os.path.basename(f).encode())
+            relative = os.path.relpath(f, base) if base else os.path.basename(f)
+            h.update(relative.replace(os.sep, "/").encode())
             try:
                 h.update(str(os.path.getsize(f)).encode()); n += 1
             except OSError:
@@ -980,6 +1142,16 @@ def _date_from_name(path):
     if mo and 1 <= int(mo) <= 12:
         return y + (int(mo) - 1) / 12.0
     return float(y)
+
+
+def _npz_date(path):
+    try:
+        with np.load(path) as d:
+            if "date" in d.files:
+                return float(np.asarray(d["date"]).reshape(-1)[0])
+    except Exception:
+        pass
+    return _date_from_name(path)
 
 
 def _as_hw(x, H, W, fill=0.0):
@@ -1053,6 +1225,14 @@ def load_step_npz(path, cfg, want_targets=True):
                     a = d[k].astype(np.float64)
                     bad = ~(np.isfinite(a) & (a >= 0) & (a < 255))
                     t[k] = np.where(bad, 255.0, a).astype(np.int64)
+            # Out-of-domain class IDs are ignore pixels, not valid members of
+            # the final class after clamping in the loss.
+            t["label"][(t["label"] != 255)
+                       & (t["label"] >= cfg.num_classes)] = 255
+            t["species"][(t["species"] != 255)
+                         & (t["species"] >= cfg.num_species)] = 255
+            for k in ("change", "recovery", "debris"):
+                t[k][(t[k] != 255) & (t[k] > 1)] = 255
             for k in ("carbon", "risk", "change_year"):
                 if k in files:
                     t[k] = d[k].astype(np.float32)
@@ -1062,6 +1242,14 @@ def load_step_npz(path, cfg, want_targets=True):
                 t["gedi"] = _as_hw(d["gedi"], H, W, fill=np.nan)
             if "depth" in files:
                 t["depth"] = _as_hw(d["depth"], H, W, fill=np.nan)
+            for key in TARGET_KEYS_2D:
+                value = t[key]
+                if value is not None and value.shape != (H, W):
+                    raise NPZSchemaError(
+                        f"{path}: '{key}' shape {value.shape} != {(H, W)}")
+            if t["eco"].shape != (H, W, 2):
+                raise NPZSchemaError(
+                    f"{path}: 'eco' shape {t['eco'].shape} != {(H, W, 2)}")
         date = float(d["date"]) if "date" in files else _date_from_name(path)
 
         x = np.concatenate([s2, scl[..., None].astype(np.float32), s1, s1_std,
@@ -1115,6 +1303,9 @@ def _load_cube_npz(path, cfg):
     t = _default_targets(H, W, cfg)
     t["label"] = np.where(np.isfinite(cube[-1, 18]), cube[-1, 18],
                           cfg.ignore_label).astype(np.int64)
+    bad_label = ((t["label"] != cfg.ignore_label)
+                 & ((t["label"] < 0) | (t["label"] >= cfg.num_classes)))
+    t["label"][bad_label] = cfg.ignore_label
     gedi_c = cube[-1, 17].astype(np.float32)      # FIX: 0 = absent -> NaN
     t["gedi"] = np.where(gedi_c > 0, gedi_c, np.nan).astype(np.float32)
         # FIX: x is already (T, N_CH, H, W), so x[i] is correctly (N_CH, H, W).
@@ -1138,12 +1329,20 @@ def load_scene(desc, cfg):
     if kind == "npz":
         return _load_cube_npz(path, cfg)
     steps, n_fail = [], 0
-    for p in sorted(glob.glob(os.path.join(path, "*.npz"))):
+    files = sorted(glob.glob(os.path.join(path, "*.npz")),
+                   key=lambda p: (_npz_date(p), p))
+    for index, p in enumerate(files):
         try:
-            steps.append(load_step_npz(p, cfg))
+            # Only the chronological last step owns labels. Avoid allocating
+            # ten full-size target arrays for every earlier temporal step.
+            steps.append(load_step_npz(
+                p, cfg, want_targets=index == len(files) - 1))
         except Exception as e:
             n_fail += 1
             print(f"  [data] bad step {os.path.basename(p)}: {str(e)[:100]}")
+            if index == len(files) - 1:
+                raise NPZSchemaError(
+                    f"{path}: final label step is unreadable: {e}") from e
     if not steps:
         raise NPZSchemaError(f"{path}: no valid steps ({n_fail} failed)")
     return _assemble_scene(steps, cfg)
@@ -1154,8 +1353,12 @@ def validate_heads_vs_data(scene_descs, cfg, sample=5):
     for desc in scene_descs[:sample]:
         try:
             if desc[0] == "folder":
-                for p in sorted(glob.glob(os.path.join(desc[1], "*.npz"))):
-                    with np.load(p) as d:
+                files = sorted(glob.glob(os.path.join(desc[1], "*.npz")),
+                               key=lambda p: (_npz_date(p), p))
+                if files:
+                    # Targets are defined only on the final step. A stray label
+                    # array in an earlier year must not enable a head.
+                    with np.load(files[-1]) as d:
                         present |= set(d.files)
             else:
                 present |= {"cube", "label", "gedi"}   # cube carries both
@@ -1177,6 +1380,61 @@ def validate_heads_vs_data(scene_descs, cfg, sample=5):
     return cfg
 
 
+def migrate_worldcover_change_year(scene_descs, from_year=2023.0, to_year=2021.0):
+    """Migrate only explicit WorldCover loss pixels in existing folder scenes.
+
+    Other arrays are copied as compressed streams, so a multi-GB temporal step
+    is never materialized merely to replace its small change_year target.
+    """
+    changed_files = changed_pixels = 0
+    for kind, scene_path in scene_descs:
+        if kind != "folder":
+            continue
+        files = sorted(glob.glob(os.path.join(scene_path, "*.npz")),
+                       key=lambda p: (_npz_date(p), p))
+        if not files:
+            continue
+        path = files[-1]
+        with np.load(path) as data:
+            if "change_year" not in data.files or "change" not in data.files:
+                continue
+            years = data["change_year"].astype(np.float32)
+            change = data["change"]
+        mask = (change == 1) & np.isfinite(years) & (years == from_year)
+        count = int(mask.sum())
+        if not count:
+            continue
+        years[mask] = to_year
+        if not os.access(path, os.W_OK):
+            raise PermissionError(
+                f"{path} is read-only. Run migration on extracted copies under "
+                "/kaggle/working/data and pass --train-dir/--val-dir/--test-dir.")
+        tmp = path + ".tmp"
+        try:
+            with zipfile.ZipFile(path, "r") as source, \
+                    zipfile.ZipFile(tmp, "w", allowZip64=True) as target:
+                for info in source.infolist():
+                    if info.filename == "change_year.npy":
+                        buffer = io.BytesIO()
+                        np.save(buffer, years, allow_pickle=False)
+                        info.compress_type = zipfile.ZIP_DEFLATED
+                        target.writestr(info, buffer.getvalue())
+                    else:
+                        with source.open(info, "r") as src, \
+                                target.open(info, "w") as dst:
+                            shutil.copyfileobj(src, dst, length=8 * 1024 * 1024)
+            os.replace(tmp, path)
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        changed_files += 1
+        changed_pixels += count
+        print(f"  [migrate] {path}: {count} loss pixels "
+              f"{from_year:g} -> {to_year:g}")
+    print(f"  [migrate] updated {changed_pixels} pixels in {changed_files} files")
+    return changed_files, changed_pixels
+
+
 # ==============================================================================
 # 4. PATCH GENERATOR (class-balanced, per-scene fault isolation, geo+photo aug,
 #    modality dropout)
@@ -1187,7 +1445,8 @@ TARGET_KEYS_2D = ("label", "species", "change", "recovery", "debris",
 
 def _patch_weight(label, cfg):
     # FIX (v11.4.1): negatives (NaN-cast garbage) crash bincount -> drop
-    valid = (label != cfg.ignore_label) & (label >= 0)
+    valid = ((label != cfg.ignore_label) & (label >= 0)
+             & (label < cfg.num_classes))
     if valid.sum() == 0:
         return 0.0
     # FIX (v11.2): dirty labels >= num_classes made bincount longer than
@@ -1257,6 +1516,46 @@ def _rss_split_mb():
         return -1.0, -1.0
 
 
+def _process_tree_pss_mb():
+    """Approximate unique host memory for this process and DataLoader children.
+
+    Summing proportional-set-size avoids counting worker/shared-memory mappings
+    twice, unlike a sum of RSS values. Returns -1 on unsupported platforms.
+    """
+    try:
+        root = os.getpid()
+        children = {}
+        for entry in os.scandir("/proc"):
+            if not entry.name.isdigit():
+                continue
+            try:
+                with open(entry.path + "/stat") as f:
+                    text = f.read()
+                rest = text[text.rfind(")") + 2:].split()
+                ppid = int(rest[1])
+                children.setdefault(ppid, []).append(int(entry.name))
+            except (OSError, ValueError, IndexError):
+                continue
+        pending, pids = [root], []
+        while pending:
+            pid = pending.pop()
+            pids.append(pid)
+            pending.extend(children.get(pid, ()))
+        total = 0.0
+        for pid in pids:
+            try:
+                with open(f"/proc/{pid}/smaps_rollup") as f:
+                    for line in f:
+                        if line.startswith("Pss:"):
+                            total += float(line.split()[1]) / 1024.0
+                            break
+            except OSError:
+                continue
+        return total if total > 0 else -1.0
+    except Exception:
+        return -1.0
+
+
 def _host_trim():
     """Best-effort return of freed heap to the OS: Python gc pass, then
     glibc malloc_trim. Helps when RSS is retained-but-unreferenced."""
@@ -1294,8 +1593,10 @@ def _patch_coords(label, scl, cfg, training, stride, ps, require_labels,
     coords = []
     if h < ps or w < ps:
         return coords
-    for i in range(0, h - ps + 1, stride):
-        for j in range(0, w - ps + 1, stride):
+    rows = sorted(set(range(0, h - ps + 1, stride)) | {h - ps})
+    cols = sorted(set(range(0, w - ps + 1, stride)) | {w - ps})
+    for i in rows:
+        for j in cols:
             lp = label[i:i + ps, j:j + ps]
             # FIX (v11.1): pretrain/stats on unlabelled scenes must not
             # be starved by the label-coverage filter.
@@ -1330,7 +1631,7 @@ def _emit_full_scene_patches(scene, coords, rng, training, cfg):
 
 
 def _iter_folder_patches(path, cfg, training, rng, ps, stride, quota,
-                         require_labels, invalid, state, limit):
+                         require_labels, invalid, state, limit, sampling=False):
     """Streaming folder-schema patch source (v11.4.6 RAM fix).
 
     Per scene, only the LAST step (the one carrying labels) stays resident.
@@ -1380,7 +1681,7 @@ def _iter_folder_patches(path, cfg, training, rng, ps, stride, quota,
         return
     coords = _patch_coords(label, last_x[CH_SCL], cfg, training, stride, ps,
                            require_labels, invalid)
-    if training and len(coords) > quota:
+    if sampling and len(coords) > quota:
         wts = np.array([c[2] for c in coords], np.float64)
         wts /= wts.sum()
         sel = rng.choice(len(coords), size=quota, replace=False, p=wts)
@@ -1493,19 +1794,22 @@ def _iter_folder_patches(path, cfg, training, rng, ps, stride, quota,
                 yield patch
             del cache, tt
     finally:
-        ex.shutdown(wait=False, cancel_futures=True)
+        # A running prefetch owns up to one chunk of host RAM. Wait for that
+        # single task rather than letting it outlive the scene/generator.
+        ex.shutdown(wait=True, cancel_futures=True)
 
 
 def patch_generator(scene_descs, cfg, training, max_patches, seed=None,
-                    require_labels=True):
+                    require_labels=True, random_sample=False):
     ps = cfg.patch_size
     stride = cfg.train_stride if training else ps
     rng = np.random.default_rng(cfg.seed if seed is None else seed)
     descs = list(scene_descs)
-    if training:
+    sampling = training or random_sample
+    if sampling:
         rng.shuffle(descs)
     invalid = np.array(list(cfg.invalid_scl))
-    quota = max(1, max_patches // max(1, len(descs))) if training else max_patches
+    quota = max(1, max_patches // max(1, len(descs))) if sampling else max_patches
     emitted = failed = 0
     for desc in descs:
         if emitted >= max_patches:
@@ -1517,7 +1821,7 @@ def patch_generator(scene_descs, cfg, training, max_patches, seed=None,
                 coords = _patch_coords(label, scene["x"][-1, CH_SCL], cfg,
                                        training, stride, ps, require_labels,
                                        invalid)
-                if training and len(coords) > quota:
+                if sampling and len(coords) > quota:
                     wts = np.array([c[2] for c in coords], np.float64)
                     wts /= wts.sum()
                     sel = rng.choice(len(coords), size=quota, replace=False,
@@ -1540,7 +1844,8 @@ def patch_generator(scene_descs, cfg, training, max_patches, seed=None,
                 state = {"n": 0}
                 for patch in _iter_folder_patches(
                         desc[1], cfg, training, rng, ps, stride, quota,
-                        require_labels, invalid, state, max_patches - emitted):
+                        require_labels, invalid, state, max_patches - emitted,
+                        sampling=sampling):
                     yield patch
                     emitted += 1
                     state["n"] += 1
@@ -1582,10 +1887,15 @@ class PatchStream(IterableDataset):
         # instead of competing with it.
         descs = self.scene_descs
         maxp = self.max_patches
-        if nw > 1 and len(descs) > 1:
-            descs = [d for k, d in enumerate(descs) if k % nw == wid]
-            if descs:
-                maxp = max(1, self.max_patches // nw)
+        if nw > 1:
+            active_workers = min(nw, len(descs))
+            if wid >= active_workers:
+                return
+            descs = [d for k, d in enumerate(descs)
+                     if k % active_workers == wid]
+            maxp = max(1, self.max_patches // active_workers)
+        if not descs:
+            return
         for patch in patch_generator(
                 descs, self.cfg, self.training, maxp, seed=seed,
                 require_labels=self.require_labels):
@@ -1598,7 +1908,8 @@ def make_loader(scene_descs, cfg, training, max_patches, require_labels=True):
     nw = max(0, int(cfg.num_workers))
     kw = {}
     if nw > 0:
-        kw["prefetch_factor"] = 3          # keep >=3 batches ready per worker
+        # Bound shared-memory use: two batches per worker, not an unbounded queue.
+        kw["prefetch_factor"] = 2
         kw["persistent_workers"] = False   # respawn per epoch: picks up set_epoch seed
     # FIX (v11.5.3): pin_memory DISABLED. The pin thread pinned a fresh
     # ~74 MB copy of every batch and the CachingHostAllocator never reused
@@ -1626,11 +1937,12 @@ def compute_stats(scene_descs, cfg, max_patches=300, out_path=None):
     s_sum = np.zeros(N_CH); s_sq = np.zeros(N_CH)
     counts = np.zeros(cfg.num_classes, np.int64)
     for patch in patch_generator(scene_descs, cfg, False, max_patches,
-                                 require_labels=False):
+                                 require_labels=False, random_sample=True):
         x = patch["x"].transpose(0, 2, 3, 1).reshape(-1, N_CH)
         s_sum += x.sum(0); s_sq += (x ** 2).sum(0); n += x.shape[0]
         lab = patch["label"]
-        v = lab[(lab != cfg.ignore_label) & (lab >= 0)]
+        v = lab[(lab != cfg.ignore_label) & (lab >= 0)
+                & (lab < cfg.num_classes)]
         # FIX (v11.2): truncate like the confusion matrix (dirty-label guard)
         # FIX (v11.4.1): negatives (NaN-cast garbage) crash bincount -> drop
         counts += np.bincount(v, minlength=cfg.num_classes)[:cfg.num_classes]
@@ -1652,7 +1964,7 @@ def load_or_compute_stats(scene_descs, cfg):
     # FIX (v11.1): cache keyed by dataset fingerprint — a fixed filename
     # silently served stale stats after the dataset changed.
     fp, _ = dataset_fingerprint(scene_descs)
-    path = stats_path(fp)
+    path = stats_path(f"{fp}_p{cfg.patch_size}_t{cfg.temporal_steps}")
     if os.path.exists(path):
         z = np.load(path)
         print(f"Loaded cached norm stats ({os.path.basename(path)}).")
@@ -1713,12 +2025,10 @@ def selective_scan_torch(u, dt, A, B, C, D, chunk=512, use_ckpt=True):
         args = (u32[:, s:e], dt32[:, s:e], B32[:, s:e], C32[:, s:e],
                 h, A_neg)
         if ckpt:
-            try:
-                y_c, h = torch.utils.checkpoint.checkpoint(
-                    _scan_chunk_vec, *args, use_reentrant=False)
-            except RuntimeError:
-                y_c, h = torch.utils.checkpoint.checkpoint(
-                    _scan_chunk_vec, *args, use_reentrant=True)
+            # Do not catch RuntimeError here: an OOM/forward bug must surface,
+            # not trigger a second identical computation.
+            y_c, h = torch.utils.checkpoint.checkpoint(
+                _scan_chunk_vec, *args, use_reentrant=False)
         else:
             y_c, h = _scan_chunk_vec(*args)
         outs.append(y_c)
@@ -1863,7 +2173,7 @@ class SpatioTemporalSSM(nn.Module):
 
 class VSSBlock(nn.Module):
     def __init__(self, dim, temporal=True, drop_path=0.0, ckpt_mamba=True,
-                 **ssm_kw):
+                 ckpt_min_tokens=4096, **ssm_kw):
         super().__init__()
         self.ssm = SpatioTemporalSSM(dim, temporal=temporal, **ssm_kw)
         self.dp = DropPath(drop_path)
@@ -1871,6 +2181,7 @@ class VSSBlock(nn.Module):
         # v11.1: allow checkpointing even when CUDA mamba kernels are active —
         # a 16 GB T4 cannot hold all VSS activations at patch 256 otherwise.
         self.ckpt_mamba = bool(ckpt_mamba)
+        self.ckpt_min_tokens = int(ckpt_min_tokens)
 
     @torch._dynamo.disable
     def _forward(self, x):
@@ -1878,15 +2189,12 @@ class VSSBlock(nn.Module):
 
     @torch._dynamo.disable
     def forward(self, x):
-        if self.use_ckpt and self.training and torch.is_grad_enabled() \
+        large_enough = x.shape[-2] * x.shape[-1] >= self.ckpt_min_tokens
+        if self.use_ckpt and large_enough and self.training \
+                and torch.is_grad_enabled() \
                 and (self.ckpt_mamba or not (HAS_MAMBA and x.is_cuda)):
-            try:
-                return torch.utils.checkpoint.checkpoint(
-                    self._forward, x, use_reentrant=False)
-            except RuntimeError:
-                # FIX: fallback to reentrant=True for DataParallel compatibility
-                return torch.utils.checkpoint.checkpoint(
-                    self._forward, x, use_reentrant=True)
+            return torch.utils.checkpoint.checkpoint(
+                self._forward, x, use_reentrant=False)
         return self._forward(x)
 
 
@@ -1970,7 +2278,8 @@ class DecoderStage(nn.Module):
                             expand=cfg.expand, d_state=cfg.d_state,
                             dt_rank=cfg.dt_rank, chunk=cfg.ssm_chunk,
                             grad_ckpt=cfg.grad_ckpt,
-                            ckpt_mamba=getattr(cfg, "ckpt_mamba", True))
+                            ckpt_mamba=getattr(cfg, "ckpt_mamba", True),
+                            ckpt_min_tokens=getattr(cfg, "ckpt_min_tokens", 4096))
         self.refine = nn.Sequential(nn.Conv2d(cout, cout, 3, 1, 1),
                                     _gn(cout), nn.GELU())
 
@@ -2024,7 +2333,8 @@ class BlueSentinelV11(nn.Module):
         ssm_kw = dict(expand=cfg.expand, d_state=cfg.d_state,
                       dt_rank=cfg.dt_rank, chunk=cfg.ssm_chunk,
                       grad_ckpt=cfg.grad_ckpt,
-                      ckpt_mamba=getattr(cfg, "ckpt_mamba", True))
+                      ckpt_mamba=getattr(cfg, "ckpt_mamba", True),
+                      ckpt_min_tokens=getattr(cfg, "ckpt_min_tokens", 4096))
         dpr = np.linspace(0.0, cfg.drop_path, sum(cfg.depths)).tolist()
         self.stages = nn.ModuleList(); k = 0
         for i, dep in enumerate(cfg.depths):
@@ -2073,6 +2383,7 @@ class BlueSentinelV11(nn.Module):
         self.change_year_head = nn.Conv2d(t, 1, 1)
         self.recovery_head = nn.Conv2d(t, 1, 1)
         self.damage_head = nn.Conv2d(t, 1, 1)
+        self._phase = 3
         self.apply(self._init_weights)
 
     @staticmethod
@@ -2109,7 +2420,12 @@ class BlueSentinelV11(nn.Module):
         if dates is None:
             dates = torch.arange(T, device=x.device, dtype=x.dtype) \
                 .expand(B, T)
+        # Capture raw SCL before normalization. SCL=0 is true nodata (including
+        # exported black borders). Replace every channel with the dataset mean
+        # in normalized space so borders cannot become a site/class cue.
+        nodata = x[:, :, CH_SCL:CH_SCL + 1] == 0
         x = (x - self.in_mean) / self.in_std
+        x = x.masked_fill(nodata, 0.0)
 
         f = x.reshape(B * T, N_CH, H, W)
         z = self.fuse(torch.cat([self.opt_stem(f[:, 0:11]),
@@ -2131,7 +2447,17 @@ class BlueSentinelV11(nn.Module):
         d2 = self.dec0(d1, last[0])
         h = self.trunk(d2)
 
-        # change branch: |last - first| diffs + FiLM(dt, ctx)
+        out = {
+            "seg": self.seg_head(h).float(),
+            "seg_deep": self.deep_head(d1).float(),
+            "quality": self.quality_head(h).float(),
+            "boundary": self.boundary_head(h).float(),
+        }
+        if self._phase == 1 and self.training:
+            return out
+
+        # change branch: |last - first| diffs + FiLM(dt, ctx). Phase 1 returns
+        # above, avoiding a large unused decoder and ten unused head forwards.
         diffs = [(sk[:, -1] - sk[:, 0]).abs() for sk in skips]
         dt = (dates[:, -1] - dates[:, 0]).float()
         ctx = self.ctx_proj(z[:, -1].mean(dim=(2, 3))) + self.time_embed(dt)
@@ -2142,15 +2468,11 @@ class BlueSentinelV11(nn.Module):
         ch = self.ctrunk(c)
 
         hydro = self.hydro_head(h).float()
-        return {
-            "seg": self.seg_head(h).float(),
-            "seg_deep": self.deep_head(d1).float(),
+        out.update({
             "species": self.species_head(h).float(),
             "carbon": self.carbon_head(h).float(),
             "eco": self.eco_head(h).float(),
             "risk": self.risk_head(h).float(),
-            "quality": self.quality_head(h).float(),
-            "boundary": self.boundary_head(h).float(),
             "hydro_mu": F.softplus(hydro[:, 0:1]),
             "hydro_var": F.softplus(hydro[:, 1:2]) + 1e-3,
             "canopy": self.canopy_head(h).float(),
@@ -2158,11 +2480,12 @@ class BlueSentinelV11(nn.Module):
             "change_year": self.change_year_head(ch).float(),
             "recovery": self.recovery_head(ch).float(),
             "damage": self.damage_head(ch).float(),
-        }
+        })
+        return out
 
     def set_phase(self, phase):
-        """Phase 1: only seg-supervision heads train (v8 aux heads quality/
-        boundary stay open — their supervision is free)."""
+        """Phase 1 trains segmentation plus free quality/boundary supervision."""
+        self._phase = int(phase)
         trainable = phase > 1
         for head in (self.species_head, self.carbon_head, self.eco_head,
                      self.risk_head, self.hydro_head, self.canopy_head,
@@ -2353,8 +2676,11 @@ class ConfusionMatrix:
         u = self.cm.sum(0) + self.cm.sum(1) - d
         return np.where(u > 0, d / np.maximum(u, 1), np.nan)
 
-    def miou(self):
-        return float(np.nanmean(self.iou()))
+    def miou(self, zero_absent=False):
+        values = self.iou()
+        if zero_absent:
+            return float(np.nan_to_num(values, nan=0.0).mean())
+        return float(np.nanmean(values))
 
 
 class MaskedF1:
@@ -2377,6 +2703,88 @@ class MaskedF1:
         prec = self.tp / (self.tp + self.fp + 1e-6)
         rec = self.tp / (self.tp + self.fn + 1e-6)
         return 2 * prec * rec / (prec + rec + 1e-6)
+
+
+class ChangePRMetrics:
+    """Threshold sweep and score histograms for sparse change supervision."""
+
+    def __init__(self, thresholds=None, bins=50):
+        self.thresholds = tuple(thresholds or
+                                (0.01, 0.025, 0.05, 0.10, 0.20, 0.30,
+                                 0.40, 0.50, 0.60, 0.70, 0.80, 0.90))
+        self.counts = {float(t): [0.0, 0.0, 0.0] for t in self.thresholds}
+        self.bins = int(bins)
+        self.pos_hist = np.zeros(self.bins, np.int64)
+        self.neg_hist = np.zeros(self.bins, np.int64)
+        self.positive = 0
+        self.negative = 0
+        self.seen = False
+
+    @torch.no_grad()
+    def update(self, logit, target, valid):
+        self.seen = True
+        if valid.sum() == 0:
+            return
+        p = torch.sigmoid(logit.float()).flatten().cpu().numpy()
+        y = (target.flatten().cpu().numpy() > 0.5)
+        v = valid.flatten().cpu().numpy().astype(bool)
+        p, y = p[v], y[v]
+        if not len(p):
+            return
+        pos = y.astype(bool)
+        self.positive += int(pos.sum())
+        self.negative += int((~pos).sum())
+        self.pos_hist += np.histogram(p[pos], bins=self.bins,
+                                      range=(0.0, 1.0))[0]
+        self.neg_hist += np.histogram(p[~pos], bins=self.bins,
+                                      range=(0.0, 1.0))[0]
+        for threshold in self.thresholds:
+            pred = p > threshold
+            self.counts[float(threshold)][0] += int((pred & pos).sum())
+            self.counts[float(threshold)][1] += int((pred & ~pos).sum())
+            self.counts[float(threshold)][2] += int((~pred & pos).sum())
+
+    @staticmethod
+    def _prf(tp, fp, fn):
+        precision = tp / (tp + fp + 1e-6)
+        recall = tp / (tp + fn + 1e-6)
+        f1 = 2 * precision * recall / (precision + recall + 1e-6)
+        return float(precision), float(recall), float(f1)
+
+    def load_summary(self, state):
+        self.seen = bool(state.get("active", True))
+        for row in state.get("thresholds", []):
+            threshold = float(row["threshold"])
+            if threshold in self.counts:
+                self.counts[threshold] = [float(row["tp"]), float(row["fp"]),
+                                          float(row["fn"])]
+        self.positive = int(state.get("positive_pixels", 0))
+        self.negative = int(state.get("negative_pixels", 0))
+        self.pos_hist = np.asarray(state.get("positive_hist",
+                                             np.zeros(self.bins)), np.int64)
+        self.neg_hist = np.asarray(state.get("negative_hist",
+                                             np.zeros(self.bins)), np.int64)
+
+    def summary(self):
+        rows = []
+        for threshold in self.thresholds:
+            tp, fp, fn = self.counts[float(threshold)]
+            precision, recall, f1 = self._prf(tp, fp, fn)
+            rows.append({"threshold": float(threshold), "tp": tp, "fp": fp,
+                         "fn": fn, "precision": precision, "recall": recall,
+                         "f1": f1})
+        best = max(rows, key=lambda row: (row["f1"], row["precision"]))
+        if not self.seen:
+            best = dict(best, f1=float("nan"), threshold=float("nan"))
+        elif self.positive == 0:
+            best = dict(best, threshold=float("nan"))
+        at_half = min(rows, key=lambda row: abs(row["threshold"] - 0.5))
+        return {"active": self.seen, "thresholds": rows, "best": best,
+                "at_0.5": at_half,
+                "positive_pixels": self.positive, "negative_pixels": self.negative,
+                "hist_edges": np.linspace(0.0, 1.0, self.bins + 1).tolist(),
+                "positive_hist": self.pos_hist.tolist(),
+                "negative_hist": self.neg_hist.tolist()}
 
 
 class MaskedMAEMetric:
@@ -2445,7 +2853,8 @@ def build_targets(batch, cfg):
     for c in cfg.invalid_scl:
         invalid |= (scl_last == c)
     t = {}
-    seg_valid = label != cfg.ignore_label
+    seg_valid = ((label != cfg.ignore_label) & (label >= 0)
+                 & (label < cfg.num_classes))
     t["seg"] = (label, seg_valid)
     t["seg_deep"] = (label, seg_valid)
     # free aux supervision (v8 prepare(), ported)
@@ -2459,29 +2868,41 @@ def build_targets(batch, cfg):
 
     def _i64(key):
         v = batch[key].long()
-        return v.float().clamp(0, 1), v != 255
+        valid = (v == 0) | (v == 1)
+        return v.float().clamp(0, 1), valid
 
     for name, key in (("species", "species"),):
         sp = batch[key].long()
-        t[name] = (sp, sp != 255)
+        valid = (sp >= 0) & (sp < cfg.num_species)
+        t[name] = (sp, valid)
     for name, key in (("change", "change"), ("recovery", "recovery"),
                       ("damage", "debris")):
         t[name] = _i64(key)
     cy = batch["change_year"].float()
     rel = ((cy - dates[:, 0:1, None]) / cfg.max_time_gap_years).clamp(0, 1)
-    t["change_year"] = (rel, cy > 0.0)
+    rel = torch.nan_to_num(rel, nan=0.0, posinf=0.0, neginf=0.0)
+    t["change_year"] = (rel, torch.isfinite(cy) & (cy > 0.0))
     carb = batch["carbon"].float()
-    t["carbon"] = (carb / cfg.carbon_scale, carb > -900.0)
-        # FIX: Permute eco from (B, H, W, 2) to PyTorch format (B, 2, H, W)
+    carb_valid = torch.isfinite(carb) & (carb > -900.0)
+    carb = torch.nan_to_num(carb, nan=-999.0, posinf=-999.0, neginf=-999.0)
+    t["carbon"] = (carb / cfg.carbon_scale, carb_valid)
+    # Eco uses one mask for both channels and finite zero-filled targets, so
+    # NaN nodata can never turn into NaN through a masked 0 * NaN operation.
     eco = batch["eco"].float().permute(0, 3, 1, 2)
+    eco_valid = torch.isfinite(eco).all(1) & (eco > -900.0).all(1)
+    eco = torch.nan_to_num(eco, nan=-999.0, posinf=-999.0, neginf=-999.0)
     scale = torch.tensor(list(cfg.eco_scale), device=dev).view(1, 2, 1, 1)
-    t["eco"] = (eco / scale, eco[:, 0] > -900.0)
+    t["eco"] = (eco / scale, eco_valid)
     risk = batch["risk"].float()
-    t["risk"] = (risk, risk > -900.0)
+    risk_valid = torch.isfinite(risk) & (risk > -900.0)
+    risk = torch.nan_to_num(risk, nan=-999.0, posinf=-999.0, neginf=-999.0)
+    t["risk"] = (risk, risk_valid)
     depth = batch["depth"].float() / cfg.depth_scale
-    t["hydro"] = (torch.nan_to_num(depth, nan=0.0), torch.isfinite(depth))
+    t["hydro"] = (torch.nan_to_num(depth, nan=0.0, posinf=0.0, neginf=0.0),
+                  torch.isfinite(depth))
     gedi = batch["gedi"].float() / cfg.height_scale
-    t["canopy"] = (torch.nan_to_num(gedi, nan=0.0), torch.isfinite(gedi))
+    t["canopy"] = (torch.nan_to_num(gedi, nan=0.0, posinf=0.0, neginf=0.0),
+                   torch.isfinite(gedi))
     return t
 
 
@@ -2553,158 +2974,48 @@ def _loss_fns(cfg, alpha):
     }
 
 
-def run_epoch(model, loader, cfg, phase, task_logvars=None, optimizer=None,
-              scaler=None, ema=None, alpha=None):
-    training = optimizer is not None
-    model.train(training)
-    active = set(cfg.active_heads) | {"quality", "boundary"}
-    if cfg.deep_supervision and "seg" in active:
-        active.add("seg_deep")
-    tasks = [t for t in ALL_TASKS if t in active]
-    if phase == 1:
-        tasks = [t for t in tasks if t in PHASE1_TASKS]
-    lam = 1.0 if phase == 3 else cfg.phase2_lambda
-    fns = _loss_fns(cfg, alpha)   # FIX: class alpha is actually wired in now
-    agg = {"steps": 0}
-    cm = ConfusionMatrix(cfg.num_classes)
-    f1 = MaskedF1()
-    mae_c = MaskedMAEMetric()
-    mae_h = MaskedMAEMetric()
-    mae_can = MaskedMAEMetric()
-
-    # FIX (v11.5.4, host-RAM leak root cause): non_blocking=True H2D copies
-    # route through the CUDA CachingHostAllocator (staging + completion
-    # events) on torch 2.11/cu128, which RETAINED every freed block on this
-    # setup: main-process RSS grew ~68 MB per micro-batch — exactly the
-    # batch transfer size — under pin ON (v11.5.2, +71.5) AND pin OFF
-    # (v11.5.3, +67.6), with and without mamba. Synchronous copies bypass
-    # that allocator entirely (plain cudaMemcpy; the driver's internal
-    # staging is reused per-device). Cost: ~15-25 ms per ~2 s batch (<1.5%),
-    # and the pipeline still overlaps: the workers keep decoding while the
-    # GPU trains on the previous batch.
-    # v11.5.6: persistent pinned staging — same fixed pages every batch
-    # (see the full FIX comment in run_epoch_accum). Handles the val
-    # loader's smaller tail batch via the shape check.
-    _stage = {}
-
-    def _stage_batch(batch_cpu):
-        if DEVICE.type != "cuda":
-            return batch_cpu
-        for k, v in batch_cpu.items():
-            s = _stage.get(k)
-            if s is None or s.shape != v.shape or s.dtype != v.dtype:
-                _stage[k] = v.pin_memory()
-            else:
-                s.copy_(v)
-        return _stage
-
-    for batch_cpu in loader:
-        batch = {k: v.to(DEVICE, non_blocking=True)
-                 for k, v in _stage_batch(batch_cpu).items()}
-        del batch_cpu         # v11.5.2: free received tensors NOW
-        tg = build_targets(batch, cfg)
-        try:
-            with torch.set_grad_enabled(training), amp_context(cfg):
-                out = model(batch["x"].float(), batch["dates"].float())
-                per_task = {}
-                for tname in tasks:
-                    target, valid = tg[tname]
-                    if tname == "hydro":
-                        per_task[tname] = fns["hydro"](out["hydro_mu"],
-                                                       out["hydro_var"],
-                                                       target, valid)
-                    elif tname == "carbon":
-                        per_task[tname] = fns["carbon"](out["carbon"],
-                                                        target, valid)
-                    elif tname in ("eco",):
-                        per_task[tname] = fns["eco"](out["eco"], target,
-                                                     valid.unsqueeze(1))
-                    elif tname in ("risk", "quality", "boundary", "change",
-                                   "recovery", "damage", "change_year", "canopy"):
-                        per_task[tname] = fns[tname](out[tname][:, 0]
-                                                     if tname != "canopy"
-                                                     else out[tname],
-                                                     target, valid)
-                    else:
-                        per_task[tname] = fns[tname](out[tname], target, valid)
-                # FIX (v11.1): keep learned/fixed task weights + deep-supervision
-                # weight in ALL phases; phase 2 scales the *weighted* sums.
-                weighted = {}
-                for tname, l in per_task.items():
-                    w_extra = cfg.deep_supervision_weight \
-                        if tname == "seg_deep" else 1.0
-                    if cfg.task_weighting == "learned" and task_logvars is not None:
-                        lv = task_logvars[tname]
-                        weighted[tname] = w_extra * (l * torch.exp(-lv) + lv)
-                    else:
-                        w = cfg.fixed_loss_weights.get(tname, 1.0) * w_extra
-                        weighted[tname] = w * l
-                if phase == 2:
-                    total = sum(weighted[n] for n in per_task if n in PHASE1_TASKS) \
-                        + lam * sum(weighted[n] for n in per_task
-                                    if n not in PHASE1_TASKS)
-                else:
-                    total = sum(weighted[n] for n in per_task)
-
-        except RuntimeError as e:
-            if "illegal memory access" in str(e).lower() or "an illegal memory access" in str(e).lower():
-                # Re-raise as AcceleratorError so the training loop catches it
-                _IllegalAccess = getattr(torch, "AcceleratorError", RuntimeError)
-                raise _IllegalAccess(str(e)) from e
-            raise
-
-        if training:
-            optimizer.zero_grad(set_to_none=True)
-            if scaler is not None and scaler.is_enabled():
-                scaler.scale(total).backward()
-                scaler.unscale_(optimizer)
-                torch.nn.utils.clip_grad_norm_(
-                    [p for p in model.parameters() if p.requires_grad],
-                    cfg.grad_clip)
-                scaler.step(optimizer)
-                scaler.update()
-            else:
-                total.backward()
-                torch.nn.utils.clip_grad_norm_(
-                    [p for p in model.parameters() if p.requires_grad],
-                    cfg.grad_clip)
-                optimizer.step()
-            if ema is not None:
-                ema.update(model)
-
-        agg["steps"] += 1
-        for n, l in per_task.items():
-            agg[n] = agg.get(n, 0.0) + float(l)
-        agg["loss"] = agg.get("loss", 0.0) + float(total)
-        with torch.no_grad():
-            cm.update(out["seg"], tg["seg"][0], tg["seg"][1])
-            if "change" in per_task:
-                f1.update(out["change"][:, 0], tg["change"][0], tg["change"][1])
-            if "carbon" in per_task:
-                mae_c.update(out["carbon"][:, 0], tg["carbon"][0],
-                             tg["carbon"][1])
-            mae_h.update(out["hydro_mu"][:, 0], tg["hydro"][0], tg["hydro"][1])
-            mae_can.update(out["canopy"][:, 0], tg["canopy"][0],
-                           tg["canopy"][1])
-        # v11.5.2: explicit per-iteration teardown — the live run leaked the
-        # full ~72 MB received batch per micro-batch in host RAM (perfectly
-        # linear to the OOM). Break every reference the moment the batch is
-        # consumed, then collect.
-        del out, tg, per_task, weighted, batch, total
-        gc.collect()
-
-    n = max(agg.pop("steps"), 1)
-    res = {k: v / n for k, v in agg.items()}
-    res.update({"miou": cm.miou(), "change_f1": f1.value(),
-                "carbon_mae": mae_c.value(), "hydro_mae": mae_h.value(),
-                "canopy_mae": mae_can.value(), "cm": cm.cm})
-    return res
+class HostMemoryLimit(RuntimeError):
+    """Raised after saving a clean optimizer-boundary checkpoint."""
 
 
-def run_epoch_accum(model, loader, cfg, phase, task_logvars=None, optimizer=None,
+def _capture_train_progress(accum_step, opt_step, agg, cm, f1, mae_c, mae_h,
+                            mae_can, change_pr):
+    return {
+        "micro_step": int(accum_step), "opt_step": int(opt_step),
+        "metrics": {
+            "agg": dict(agg), "cm": cm.cm.copy(),
+            "f1": (f1.tp, f1.fp, f1.fn),
+            "mae_c": (mae_c.total, mae_c.count),
+            "mae_h": (mae_h.total, mae_h.count),
+            "mae_can": (mae_can.total, mae_can.count),
+            "change_pr": change_pr.summary(),
+        },
+    }
+
+
+def _optimizer_step(model, optimizer, scaler, grad_clip, grad_rescale=1.0):
+    if grad_rescale != 1.0:
+        for group in optimizer.param_groups:
+            for p in group["params"]:
+                if p.grad is not None:
+                    p.grad.mul_(grad_rescale)
+    if scaler is not None and scaler.is_enabled():
+        scaler.unscale_(optimizer)
+        torch.nn.utils.clip_grad_norm_(
+            [p for p in model.parameters() if p.requires_grad], grad_clip)
+        scaler.step(optimizer)
+        scaler.update()
+    else:
+        torch.nn.utils.clip_grad_norm_(
+            [p for p in model.parameters() if p.requires_grad], grad_clip)
+        optimizer.step()
+    optimizer.zero_grad(set_to_none=True)
+
+
+def _run_epoch_impl(model, loader, cfg, phase, task_logvars=None, optimizer=None,
                     scaler=None, ema=None, alpha=None, grad_accum=1,
-                    ckpt_cb=None):
-    """Gradient accumulation version of run_epoch."""
+                    ckpt_cb=None, resume_state=None, max_micro_batches=None,
+                    restore_rng=None):
     training = optimizer is not None
     model.train(training)
     active = set(cfg.active_heads) | {"quality", "boundary"}
@@ -2715,44 +3026,53 @@ def run_epoch_accum(model, loader, cfg, phase, task_logvars=None, optimizer=None
         tasks = [t for t in tasks if t in PHASE1_TASKS]
     lam = 1.0 if phase == 3 else cfg.phase2_lambda
     fns = _loss_fns(cfg, alpha)
-    agg = {"steps": 0}
+    grad_accum = max(1, int(grad_accum)) if training else 1
+
+    progress = resume_state or {}
+    metrics = progress.get("metrics", {})
+    agg = dict(metrics.get("agg", {"steps": 0}))
+    agg.setdefault("steps", 0)
     cm = ConfusionMatrix(cfg.num_classes)
+    if "cm" in metrics:
+        saved_cm = np.asarray(metrics["cm"], dtype=np.int64)
+        if saved_cm.shape != cm.cm.shape:
+            raise RuntimeError("resume confusion-matrix shape mismatch")
+        cm.cm = saved_cm.copy()
     f1 = MaskedF1()
-    mae_c = MaskedMAEMetric()
-    mae_h = MaskedMAEMetric()
-    mae_can = MaskedMAEMetric()
+    f1.tp, f1.fp, f1.fn = metrics.get("f1", (0.0, 0.0, 0.0))
+    change_pr = ChangePRMetrics()
+    if "change_pr" in metrics:
+        change_pr.load_summary(metrics["change_pr"])
+    mae_c, mae_h, mae_can = (MaskedMAEMetric() for _ in range(3))
+    for metric, key in ((mae_c, "mae_c"), (mae_h, "mae_h"),
+                        (mae_can, "mae_can")):
+        metric.total, metric.count = metrics.get(key, (0.0, 0))
 
-    # FIX (v11.5.6, THE leak root cause): the ~71-96 MB/batch anonymous host
-    # growth tracked FRESH CPU PAGES used as H2D copy sources — every batch
-    # was a brand-new allocation (worker-shm, collate output, aug copies),
-    # and the CUDA driver/runtime leaks per fresh page range it pins for a
-    # copy (explains pin ON: fresh pinned blocks; pin OFF: driver-pinned
-    # pageable sources; workers=0: even more fresh loader pages -> higher
-    # rate; and why gc/malloc_trim could never reclaim it — the memory is
-    # driver-held, not Python-visible). The fix is the standard
-    # high-performance-dataloader pattern: ONE persistent pinned staging
-    # buffer per key, allocated once, overwritten in place every iteration.
-    # The driver sees the SAME page range forever -> nothing new to leak.
-    _stage = {}
+    accum_step = int(progress.get("micro_step", 0)) if training else 0
+    opt_step = int(progress.get("opt_step", 0)) if training else 0
+    skip = accum_step
+    if skip:
+        print(f"  [resume] restoring optimizer-boundary position: "
+              f"{skip} micro-batches / {opt_step} optimizer steps")
+    if training:
+        optimizer.zero_grad(set_to_none=True)
 
-    def _stage_batch(batch_cpu):
-        if DEVICE.type != "cuda":
-            return batch_cpu            # CPU-only: no H2D, no staging
-        for k, v in batch_cpu.items():
-            s = _stage.get(k)
-            if s is None or s.shape != v.shape or s.dtype != v.dtype:
-                # one-time alloc, or the rare shape change (val tail batch)
-                _stage[k] = v.pin_memory()
-            else:
-                s.copy_(v)
-        return _stage
-
-    accum_step = 0
-    opt_step = 0
-    for batch_cpu in loader:
-        batch = {k: v.to(DEVICE, non_blocking=True)          # pinned source:
-                 for k, v in _stage_batch(batch_cpu).items()}  # true async, OK
-        del batch_cpu         # v11.5.2: free received tensors NOW
+    # Epoch-start state predates iterator creation; restore before its base-seed
+    # draw. A mid-epoch state already includes an existing iterator, so that case
+    # is restored after iterator creation below instead.
+    if training and restore_rng and not progress.get("rng"):
+        _restore_rng_state(restore_rng)
+    iterator = iter(loader)
+    if training and progress.get("rng"):
+        _restore_rng_state(progress["rng"])
+    for batch_index, batch_cpu in enumerate(iterator):
+        if batch_index < skip:
+            continue
+        if max_micro_batches is not None \
+                and batch_index - skip >= max_micro_batches:
+            break
+        batch = _move_batch_to_device(batch_cpu)
+        del batch_cpu
         tg = build_targets(batch, cfg)
         try:
             with torch.set_grad_enabled(training), amp_context(cfg):
@@ -2761,45 +3081,40 @@ def run_epoch_accum(model, loader, cfg, phase, task_logvars=None, optimizer=None
                 for tname in tasks:
                     target, valid = tg[tname]
                     if tname == "hydro":
-                        per_task[tname] = fns["hydro"](out["hydro_mu"],
-                                                       out["hydro_var"],
-                                                       target, valid)
+                        per_task[tname] = fns["hydro"](
+                            out["hydro_mu"], out["hydro_var"], target, valid)
                     elif tname == "carbon":
-                        per_task[tname] = fns["carbon"](out["carbon"],
-                                                        target, valid)
-                    elif tname in ("eco",):
-                        per_task[tname] = fns["eco"](out["eco"], target,
+                        per_task[tname] = fns["carbon"](out[tname], target, valid)
+                    elif tname == "eco":
+                        per_task[tname] = fns["eco"](out[tname], target,
                                                      valid.unsqueeze(1))
                     elif tname in ("risk", "quality", "boundary", "change",
                                    "recovery", "damage", "change_year", "canopy"):
-                        per_task[tname] = fns[tname](out[tname][:, 0]
-                                                     if tname != "canopy"
-                                                     else out[tname],
-                                                     target, valid)
+                        per_task[tname] = fns[tname](
+                            out[tname][:, 0] if tname != "canopy" else out[tname],
+                            target, valid)
                     else:
                         per_task[tname] = fns[tname](out[tname], target, valid)
                 weighted = {}
-                for tname, l in per_task.items():
-                    w_extra = cfg.deep_supervision_weight \
+                for tname, loss in per_task.items():
+                    extra = cfg.deep_supervision_weight \
                         if tname == "seg_deep" else 1.0
                     if cfg.task_weighting == "learned" and task_logvars is not None:
                         lv = task_logvars[tname]
-                        weighted[tname] = w_extra * (l * torch.exp(-lv) + lv)
+                        weighted[tname] = extra * (loss * torch.exp(-lv) + lv)
                     else:
-                        w = cfg.fixed_loss_weights.get(tname, 1.0) * w_extra
-                        weighted[tname] = w * l
+                        weight = cfg.fixed_loss_weights.get(tname, 1.0) * extra
+                        weighted[tname] = weight * loss
                 if phase == 2:
                     total = sum(weighted[n] for n in per_task if n in PHASE1_TASKS) \
                         + lam * sum(weighted[n] for n in per_task
                                     if n not in PHASE1_TASKS)
                 else:
                     total = sum(weighted[n] for n in per_task)
-
                 if training:
                     total = total / grad_accum
-
         except RuntimeError as e:
-            if "illegal memory access" in str(e).lower() or "an illegal memory access" in str(e).lower():
+            if "illegal memory access" in str(e).lower():
                 _IllegalAccess = getattr(torch, "AcceleratorError", RuntimeError)
                 raise _IllegalAccess(str(e)) from e
             raise
@@ -2809,107 +3124,214 @@ def run_epoch_accum(model, loader, cfg, phase, task_logvars=None, optimizer=None
                 scaler.scale(total).backward()
             else:
                 total.backward()
-
             accum_step += 1
             if accum_step % grad_accum == 0:
-                if scaler is not None and scaler.is_enabled():
-                    scaler.unscale_(optimizer)
-                    torch.nn.utils.clip_grad_norm_(
-                        [p for p in model.parameters() if p.requires_grad],
-                        cfg.grad_clip)
-                    scaler.step(optimizer)
-                    scaler.update()
-                else:
-                    torch.nn.utils.clip_grad_norm_(
-                        [p for p in model.parameters() if p.requires_grad],
-                        cfg.grad_clip)
-                    optimizer.step()
-                optimizer.zero_grad(set_to_none=True)
+                _optimizer_step(model, optimizer, scaler, cfg.grad_clip)
                 if ema is not None:
                     ema.update(model)
-                # v11.4.8: liveness heartbeat; v11.5.0: every 10 steps with
-                # GPU memory; v11.5.2: shared/private RSS split + a host-RAM
-                # watchdog; v11.5.3: trim every heartbeat + mid-epoch
-                # resumable checkpoints every 200 steps (crash insurance).
                 opt_step += 1
-                if opt_step % 10 == 0:
-                    _gm = ""
-                    if DEVICE.type == "cuda":
-                        _gm = (f" | gpu={torch.cuda.memory_allocated() / 1e9:.1f}"
-                               f"GB")
-                    _r, _sh = _rss_split_mb()
-                    _pd, _an = _mem_privacy_mb()
-                    print(f"    [train] step {opt_step} "
-                          f"(micro {accum_step}): loss="
-                          f"{float(total) * grad_accum:.3f} | "
-                          f"rss={_r:.0f} MB (shared {_sh:.0f}, "
-                          f"anon {_an:.0f}){_gm}")
-                    _host_trim()
-                    if ckpt_cb is not None and opt_step % 100 == 0:
-                        # v11.5.4: 200->100 — this dataset's epoch is only
-                        # ~180 optimizer steps, so a 200-step interval never
-                        # fired before the OOM point.
-                        ckpt_cb(opt_step)
 
         agg["steps"] += 1
-        for n, l in per_task.items():
-            agg[n] = agg.get(n, 0.0) + float(l)
-        agg["loss"] = agg.get("loss", 0.0) + float(total * grad_accum if training else total)
+        for name, loss in per_task.items():
+            agg[name] = agg.get(name, 0.0) + float(loss.detach())
+        agg["loss"] = agg.get("loss", 0.0) + float(total.detach()) \
+            * (grad_accum if training else 1)
         with torch.no_grad():
             cm.update(out["seg"], tg["seg"][0], tg["seg"][1])
             if "change" in per_task:
                 f1.update(out["change"][:, 0], tg["change"][0], tg["change"][1])
+                change_pr.update(out["change"][:, 0], tg["change"][0],
+                                 tg["change"][1])
             if "carbon" in per_task:
                 mae_c.update(out["carbon"][:, 0], tg["carbon"][0],
                              tg["carbon"][1])
-            mae_h.update(out["hydro_mu"][:, 0], tg["hydro"][0], tg["hydro"][1])
-            mae_can.update(out["canopy"][:, 0], tg["canopy"][0],
-                           tg["canopy"][1])
-        # v11.5.2: explicit per-iteration teardown — the live run leaked the
-        # full ~72 MB received batch per micro-batch in host RAM (perfectly
-        # linear to the OOM). Break every reference the moment the batch is
-        # consumed, then collect.
-        del out, tg, per_task, weighted, batch, total
-        gc.collect()
+            if "hydro" in per_task:
+                mae_h.update(out["hydro_mu"][:, 0], tg["hydro"][0],
+                             tg["hydro"][1])
+            if "canopy" in per_task:
+                mae_can.update(out["canopy"][:, 0], tg["canopy"][0],
+                               tg["canopy"][1])
 
-    # Handle any remaining gradients
+        if training and opt_step > 0 and accum_step % grad_accum == 0:
+            rss, over_limit = -1.0, False
+            if opt_step % 10 == 0:
+                gm = (f" | gpu={torch.cuda.memory_allocated() / 1e9:.1f}GB"
+                      if DEVICE.type == "cuda" else "")
+                _host_trim()
+                rss, shared = _rss_split_mb()
+                private, anon = _mem_privacy_mb()
+                tree_pss = _process_tree_pss_mb()
+                print(f"    [train] step {opt_step} (micro {accum_step}): "
+                      f"loss={float(total.detach()) * grad_accum:.3f} | "
+                      f"rss={rss:.0f} MB treePSS={tree_pss:.0f} MB "
+                      f"(shared {shared:.0f}, anon {anon:.0f}){gm}", flush=True)
+                measured = tree_pss if tree_pss > 0 else rss
+                over_limit = (cfg.host_rss_limit_mb > 0 and measured >
+                              cfg.host_rss_limit_mb)
+            due = opt_step % cfg.checkpoint_steps == 0
+            if (due or over_limit) and ckpt_cb is not None:
+                state = _capture_train_progress(
+                    accum_step, opt_step, agg, cm, f1, mae_c, mae_h, mae_can,
+                    change_pr)
+                ckpt_cb(opt_step, state)
+            if over_limit:
+                raise HostMemoryLimit(
+                    f"process-tree memory {measured:.0f} MB exceeded configured "
+                    f"limit {cfg.host_rss_limit_mb} MB; clean checkpoint saved")
+
+        del out, tg, per_task, weighted, batch, total
+        if accum_step % 25 == 0:
+            gc.collect()
+
+    # Average the final partial accumulation group instead of weakening it by
+    # grad_accum / remainder. Gradients are still at scaled-loss magnitude.
     if training and accum_step % grad_accum != 0:
-        if scaler is not None and scaler.is_enabled():
-            scaler.unscale_(optimizer)
-            torch.nn.utils.clip_grad_norm_(
-                [p for p in model.parameters() if p.requires_grad],
-                cfg.grad_clip)
-            scaler.step(optimizer)
-            scaler.update()
-        else:
-            torch.nn.utils.clip_grad_norm_(
-                [p for p in model.parameters() if p.requires_grad],
-                cfg.grad_clip)
-            optimizer.step()
-        optimizer.zero_grad(set_to_none=True)
+        remainder = accum_step % grad_accum
+        _optimizer_step(model, optimizer, scaler, cfg.grad_clip,
+                        grad_rescale=grad_accum / remainder)
         if ema is not None:
             ema.update(model)
+        opt_step += 1
+
+    total_micro_batches = int(agg.get("steps", 0))
     n = max(agg.pop("steps"), 1)
     res = {k: v / n for k, v in agg.items()}
-    res.update({"miou": cm.miou(), "change_f1": f1.value(),
+    pr_summary = change_pr.summary()
+    res.update({"miou": cm.miou(), "miou_all": cm.miou(zero_absent=True),
+                "change_f1": f1.value(),
+                "change_precision": pr_summary["at_0.5"]["precision"],
+                "change_recall": pr_summary["at_0.5"]["recall"],
+                "change_best_f1": pr_summary["best"]["f1"],
+                "change_best_threshold": pr_summary["best"]["threshold"],
+                "change_pr": pr_summary,
                 "carbon_mae": mae_c.value(), "hydro_mae": mae_h.value(),
-                "canopy_mae": mae_can.value(), "cm": cm.cm})
+                "canopy_mae": mae_can.value(), "cm": cm.cm,
+                "micro_batches": total_micro_batches,
+                "optimizer_steps": opt_step})
     return res
+
+
+def run_epoch(model, loader, cfg, phase, task_logvars=None, optimizer=None,
+              scaler=None, ema=None, alpha=None):
+    return _run_epoch_impl(model, loader, cfg, phase, task_logvars, optimizer,
+                           scaler, ema, alpha, grad_accum=1)
+
+
+def run_epoch_accum(model, loader, cfg, phase, task_logvars=None, optimizer=None,
+                    scaler=None, ema=None, alpha=None, grad_accum=1,
+                    ckpt_cb=None, resume_state=None, max_micro_batches=None,
+                    restore_rng=None):
+    return _run_epoch_impl(model, loader, cfg, phase, task_logvars, optimizer,
+                           scaler, ema, alpha, grad_accum, ckpt_cb, resume_state,
+                           max_micro_batches, restore_rng)
+
+
+def _checkpoint_cfg(ckpt):
+    cfg_d = dict(ckpt["cfg"])
+    known = set(Config.__dataclass_fields__)
+    cfg_d = {k: v for k, v in cfg_d.items() if k in known}
+    for key in Config._TUPLES:
+        if key in cfg_d:
+            cfg_d[key] = tuple(cfg_d[key])
+    return Config(**cfg_d)
+
+
+def _make_grad_scaler(cfg):
+    gs_cls = getattr(torch.amp, "GradScaler", None) \
+        or getattr(torch.cuda.amp, "GradScaler")
+    return gs_cls("cuda", enabled=(
+        cfg.amp and DEVICE.type == "cuda" and not AMP_BF16))
+
+
+def _training_payload(core, ema, optimizer, scheduler, scaler, task_logvars, cfg,
+                      mean, var, alpha, fingerprint, epoch, best, val_miou,
+                      epoch_complete, progress=None, stall=0):
+    return {
+        "format_version": 2,
+        "model": core.state_dict(), "ema": ema.shadow,
+        "optimizer": optimizer.state_dict(), "scheduler": scheduler.state_dict(),
+        "scaler": scaler.state_dict(),
+        "task_logvars": (task_logvars.state_dict()
+                         if task_logvars is not None else None),
+        "norm_mean": mean, "norm_var": var, "alpha": alpha,
+        "cfg": asdict(cfg), "epoch": int(epoch),
+        "epoch_complete": bool(epoch_complete), "progress": progress,
+        "best_val_miou": float(best), "val_miou": float(val_miou),
+        "early_stop_stall": int(stall), "version": VERSION,
+        "dataset_fingerprint": fingerprint,
+        "seg_temperature": cfg.seg_temperature,
+        "change_conformal_q": cfg.change_conformal_q,
+        "rng": _capture_rng_state(),
+    }
+
+
+def _restore_training_state(ckpt, core, ema, optimizer, scheduler, scaler,
+                            task_logvars):
+    core.load_state_dict(ckpt["model"], strict=True)
+    device = next(iter(core.state_dict().values())).device
+    ema.shadow = {k: v.detach().to(device=device).clone().float()
+                  for k, v in ckpt["ema"].items()}
+    optimizer.load_state_dict(ckpt["optimizer"])
+    scheduler.load_state_dict(ckpt["scheduler"])
+    if ckpt.get("scaler"):
+        scaler.load_state_dict(ckpt["scaler"])
+    if task_logvars is not None:
+        saved = ckpt.get("task_logvars")
+        if saved is None:
+            raise RuntimeError("checkpoint lacks learned task-weighting state")
+        task_logvars.load_state_dict(saved, strict=True)
+
+
+def _check_resume_compatibility(ckpt, cfg, fingerprint, partial):
+    saved_cfg = _checkpoint_cfg(ckpt)
+    if ckpt.get("dataset_fingerprint") != fingerprint:
+        raise RuntimeError(
+            "resume dataset fingerprint mismatch. Use the original training "
+            "dataset or start a fresh run; mixing datasets is not supported.")
+    model_fields = ("dim", "depths", "d_state", "expand", "dt_rank",
+                    "change_widths", "time_embed_dim", "num_classes",
+                    "num_species", "aux_names", "active_heads")
+    changed = [k for k in model_fields if getattr(saved_cfg, k) != getattr(cfg, k)]
+    if changed:
+        raise RuntimeError(f"resume model/head configuration changed: {changed}")
+    if partial:
+        loader_fields = ("batch_size", "grad_accum", "patch_size", "train_stride",
+                         "temporal_steps", "max_train_patches", "num_workers",
+                         "seed")
+        changed = [k for k in loader_fields
+                   if getattr(saved_cfg, k) != getattr(cfg, k)]
+        if changed:
+            raise RuntimeError(
+                f"cannot change {changed} during a mid-epoch resume. Restore "
+                "the saved values or start fresh; batch/order positions would "
+                "otherwise be incorrect.")
+
+
+def _run_epoch_or_oom(*args, **kwargs):
+    """Return only an OOM string after traceback-owning frames have unwound."""
+    oom_type = getattr(torch, "OutOfMemoryError", torch.cuda.OutOfMemoryError)
+    try:
+        return run_epoch_accum(*args, **kwargs), None
+    except RuntimeError as e:
+        message = str(e)
+        lowered = message.lower()
+        if "illegal memory access" in lowered:
+            print("  [gpu] FATAL illegal CUDA memory access; the context is "
+                  "poisoned and cannot be retried. Restart the process.")
+            raise
+        if not isinstance(e, oom_type) and "out of memory" not in lowered:
+            raise
+    # The exception and its forward/backward/loader frames are out of scope here.
+    return None, message
 
 
 def train(cfg=None):
     cfg = cfg or CFG
     cfg.check()
     _maybe_install_mamba()
+    _assert_scan_is_safe(cfg)
+    _seed_everything(cfg.seed)
     print(f"\n=== BLUE SENTINEL v{VERSION} - TRAINING ===\n")
-    if DEVICE.type == "cuda" and not HAS_MAMBA and cfg.patch_size >= 256:
-        print("!" * 78)
-        print("[ssm] WARNING: mamba_ssm kernels UNAVAILABLE — training uses the")
-        print("       vectorized torch fallback (~60-100 s per micro-batch at")
-        print("       256px/T5). If pip above failed, run in a cell:")
-        print("         !pip install --no-deps --no-build-isolation mamba-ssm")
-        print("       ...or use --patch-size 128 (~4x faster scans).")
-        print("!" * 78 + "\n")
     if cfg.deterministic:
         torch.use_deterministic_algorithms(True, warn_only=True)
     else:
@@ -2920,299 +3342,403 @@ def train(cfg=None):
     assert train_scenes and val_scenes, (
         f"no v11 scenes found (train={len(train_scenes)} from {cfg.train_dir},"
         f" val={len(val_scenes)} from {cfg.val_dir}). If your input holds raw "
-        'GEE GeoTIFF exports, run main("build") first; else pass --train-dir '
-        "/ --val-dir pointing at scene folders with step_YYYY.npz files.")
+        'GEE GeoTIFF exports, run main("build") first; otherwise pass '
+        "--train-dir / --val-dir with scene NPZs.")
     validate_heads_vs_data(train_scenes, cfg)
-    fp, nf = dataset_fingerprint(train_scenes)
+    fingerprint, n_files = dataset_fingerprint(train_scenes)
     print(f"train={len(train_scenes)} val={len(val_scenes)} "
-          f"T={cfg.temporal_steps} fingerprint={fp} ({nf} files)")
-
+          f"T={cfg.temporal_steps} fingerprint={fingerprint} ({n_files} files)")
+    analyze_label_coverage({"train": train_scenes, "val": val_scenes}, cfg, WORK_DIR)
     mean, var, alpha = load_or_compute_stats(train_scenes, cfg)
-    # v11.6.2: dataset overview — what the model sees (RGB / labels / overlay)
-    # for up to 3 train scenes + 1 val scene; fault-isolated.
     try:
         plot_dataset_overview(train_scenes[:3] + val_scenes[:1], cfg)
     except Exception as e:
         print(f"  [viz] dataset overview failed (non-fatal): {e}")
-    train_loader, train_stream = make_loader(train_scenes, cfg, True,
-                                             cfg.max_train_patches)
-    val_loader, _ = make_loader(val_scenes, cfg, False, cfg.max_val_patches)
 
-    model = BlueSentinelV11(cfg, mean, var).to(DEVICE)
-    model = wrap_mirror(model, cfg.mirror_gpus)
-    core = unwrap(model)          # EMA/ckpt/phase ops always target the core
-    if cfg.pretrain_weights and os.path.exists(cfg.pretrain_weights):
+    train_loader, train_stream = make_loader(
+        train_scenes, cfg, True, cfg.max_train_patches)
+    val_loader, _ = make_loader(val_scenes, cfg, False, cfg.max_val_patches)
+    model = wrap_mirror(BlueSentinelV11(cfg, mean, var).to(DEVICE),
+                        cfg.mirror_gpus)
+    core = unwrap(model)
+    if cfg.pretrain_weights:
+        if not os.path.exists(cfg.pretrain_weights):
+            raise FileNotFoundError(cfg.pretrain_weights)
         sd = torch.load(cfg.pretrain_weights, map_location=DEVICE,
                         weights_only=True)
+        matched = set(sd) & set(core.state_dict())
+        if not matched:
+            raise RuntimeError("pretrain checkpoint has no compatible encoder keys")
         missing, unexpected = core.load_state_dict(sd, strict=False)
-        print(f"  [pretrain] loaded {os.path.basename(cfg.pretrain_weights)} "
-              f"({len(missing)} missing / {len(unexpected)} unexpected keys)")
+        print(f"  [pretrain] loaded {len(matched)} compatible tensors; "
+              f"{len(missing)} missing / {len(unexpected)} unexpected")
     print(f"params: {sum(p.numel() for p in model.parameters()) / 1e6:.1f}M")
 
     task_logvars = None
     if cfg.task_weighting == "learned":
         task_logvars = nn.ParameterDict({
-            t: nn.Parameter(torch.zeros(()))
-            for t in ALL_TASKS}).to(DEVICE)
+            t: nn.Parameter(torch.zeros(())) for t in ALL_TASKS}).to(DEVICE)
     optimizer = make_optimizer(core, task_logvars, cfg)
-    scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer,
-                                                  lr_lambda_factory(cfg))
-    # FIX (v11.2): torch.amp.GradScaler exists only on torch >= 2.3; fall
-    # back to the (deprecated but present) torch.cuda.amp.GradScaler.
-    gs_cls = getattr(torch.amp, "GradScaler", None) \
-        or getattr(torch.cuda.amp, "GradScaler")
-    scaler = gs_cls("cuda", enabled=(
-        cfg.amp and DEVICE.type == "cuda" and not AMP_BF16))
+    scheduler = torch.optim.lr_scheduler.LambdaLR(
+        optimizer, lr_lambda_factory(cfg))
+    scaler = _make_grad_scaler(cfg)
     ema = ModelEMA(model, cfg.ema_decay)
 
-    # ---- resume support (Kaggle's ~12h session cap) ----
-    best = -1.0
-    start_ep = 0
     ckpt_best = os.path.join(WORK_DIR, "best_v11.pt")
     ckpt_last = os.path.join(WORK_DIR, "last_v11.pt")
     csv_path = os.path.join(WORK_DIR, "training_log.csv")
+    history_path = os.path.join(WORK_DIR, "epoch_metrics.jsonl")
+    best, start_ep1, resume_progress, stall = -1.0, 1, None, 0
+    resume_rng = None
     resumed = False
-    if getattr(cfg, "resume", False) and os.path.exists(ckpt_last):
-        ck = torch.load(ckpt_last, map_location=DEVICE, weights_only=False)
-        core.load_state_dict(ck["model"], strict=False)
-        ema.shadow = {k: v.detach().clone().float()
-                      for k, v in ck["ema"].items()}
-        start_ep = int(ck.get("epoch", 0))
-        best = float(ck.get("val_miou", -1.0))
-        for _ in range(start_ep):
-            scheduler.step()                       # keep LR schedule in sync
+    if cfg.resume:
+        if not os.path.exists(ckpt_last):
+            raise FileNotFoundError(f"--resume requested but {ckpt_last} is absent")
+        # Load on CPU and release the payload immediately after restoration;
+        # retaining a second full optimizer/model copy on CUDA wastes VRAM.
+        ckpt = torch.load(ckpt_last, map_location="cpu", weights_only=False)
+        if ckpt.get("format_version") != 2 or "optimizer" not in ckpt:
+            raise RuntimeError(
+                "This is a legacy model-only/ambiguous checkpoint and cannot "
+                "be resumed exactly. Start fresh, or use it only for inference "
+                "or explicit encoder initialization.")
+        partial = not bool(ckpt.get("epoch_complete", False))
+        _check_resume_compatibility(ckpt, cfg, fingerprint, partial)
+        _restore_training_state(ckpt, core, ema, optimizer, scheduler, scaler,
+                                task_logvars)
+        epoch = int(ckpt["epoch"])
+        start_ep1 = epoch if partial else epoch + 1
+        resume_progress = (dict(ckpt.get("progress") or {}) if partial else None)
+        if resume_progress is not None:
+            resume_progress["rng"] = ckpt.get("rng")
+        else:
+            resume_rng = ckpt.get("rng")
+        best = float(ckpt.get("best_val_miou", ckpt.get("val_miou", -1.0)))
+        stall = int(ckpt.get("early_stop_stall", 0))
         resumed = True
-        print(f"  [resume] {ckpt_last} @ epoch {start_ep} "
-              f"(best mIoU {best:.3f}; task_logvars reset)")
-    with open(csv_path, "a" if resumed else "w") as f:
-        if not resumed:
-            f.write("epoch,phase,lr,loss,miou,val_loss,val_miou,change_f1,"
-                    "carbon_mae,hydro_mae,canopy_mae\n")
-    # v11.5.7: daily-session hint — an unresumed run next to a checkpoint
-    # almost always means the user forgot --resume after a session cut.
-    if not resumed and os.path.exists(ckpt_last):
-        try:
-            _prev_ep = torch.load(ckpt_last, map_location="cpu",
-                                  weights_only=False).get("epoch", "?")
-        except Exception:
-            _prev_ep = "?"
-        print(f"  [resume] HINT: {ckpt_last} exists (epoch {_prev_ep}). "
-              f"Continue with main(['train', '--resume']); starting fresh "
-              f"otherwise.")
+        print(f"  [resume] epoch {start_ep1}; partial={partial}; "
+              f"best mIoU={best:.4f}; full optimizer/RNG state restored")
+        del ckpt
 
-    _OOM = getattr(torch, "OutOfMemoryError", torch.cuda.OutOfMemoryError)
-    _IllegalAccess = getattr(torch, "AcceleratorError", RuntimeError)
-    grad_accum = max(1, int(getattr(cfg, "grad_accum", 1)))
-    _stall = 0            # v11.6.0: epochs since the last new best val mIoU
-    for ep1 in range(start_ep + 1, cfg.epochs + 1):
+    if not resumed and os.path.exists(ckpt_last):
+        print("  [resume] existing last_v11.pt is preserved until the first new "
+              "save. Use --resume if this fresh start was not intentional.")
+    with open(csv_path, "a" if resumed else "w") as f:
+        if not resumed or f.tell() == 0:
+            f.write("epoch,phase,lr,loss,miou,val_loss,val_miou,val_miou_all,"
+                    "change_f1,change_precision,change_recall,change_best_f1,"
+                    "change_best_threshold,carbon_mae,hydro_mae,canopy_mae,"
+                    "epoch_seconds\n")
+    with open(history_path, "a" if resumed else "w"):
+        pass
+
+    stopped_early = False
+    paused = False
+    last_completed_ep = start_ep1 - 1
+    for ep1 in range(start_ep1, cfg.epochs + 1):
         phase = phase_for_epoch(ep1, cfg)
         core.set_phase(phase)
         train_stream.set_epoch(ep1)
         t0 = time.time()
 
-        def _mid_ckpt(opt_step, _ep=ep1):
-            # v11.5.3: crash insurance — a resumable last_v11.pt every 200
-            # optimizer steps, so an OOM/timeout/preemption loses at most
-            # ~200 steps instead of the whole epoch (a 12 h Kaggle session
-            # can die any time; --resume picks up from here).
-            try:
-                torch.save({"model": core.state_dict(), "ema": ema.shadow,
-                            "norm_mean": mean, "norm_var": var,
-                            "alpha": alpha, "cfg": asdict(cfg),
-                            "epoch": _ep, "val_miou": best,
-                            "version": VERSION,
-                            "dataset_fingerprint": fp,
-                            "seg_temperature": cfg.seg_temperature,
-                            "change_conformal_q": cfg.change_conformal_q},
-                           ckpt_last)
-                print(f"    [ckpt] mid-epoch resume point saved "
-                      f"(epoch {_ep}, step {opt_step})")
-            except Exception as e:
-                print(f"    [ckpt] mid-epoch save failed: {e}")
+        def _mid_ckpt(opt_step, progress, _ep=ep1):
+            payload = _training_payload(
+                core, ema, optimizer, scheduler, scaler, task_logvars, cfg,
+                mean, var, alpha, fingerprint, _ep, best, best, False,
+                progress=progress, stall=stall)
+            _atomic_torch_save(payload, ckpt_last)
+            print(f"    [ckpt] exact resume point: epoch {_ep}, "
+                  f"optimizer step {opt_step}, micro-batch "
+                  f"{progress['micro_step']}", flush=True)
 
-        # gradient accumulation: accumulate gradients over grad_accum steps
-        # effective batch = batch_size * grad_accum
+        # A serialized host snapshot makes OOM retry a true epoch restart, not
+        # a second pass over an already-updated model. It costs host RAM once
+        # per epoch but no extra GPU replica or persistent checkpoint file.
+        start_payload = _training_payload(
+            core, ema, optimizer, scheduler, scaler, task_logvars, cfg,
+            mean, var, alpha, fingerprint,
+            ep1 if resume_progress is not None else ep1 - 1,
+            best, best, resume_progress is None, progress=resume_progress,
+            stall=stall)
+        if resume_progress is not None and resume_progress.get("rng"):
+            start_payload["rng"] = resume_progress["rng"]
+        elif resume_rng:
+            start_payload["rng"] = resume_rng
+        epoch_start = io.BytesIO()
+        torch.save(start_payload, epoch_start)
+        del start_payload
         optimizer.zero_grad(set_to_none=True)
+
         while True:
             try:
-                tr = run_epoch_accum(model, train_loader, cfg, phase, task_logvars,
-                                     optimizer, scaler, ema, alpha, grad_accum,
-                                     ckpt_cb=_mid_ckpt)
+                tr, oom_message = _run_epoch_or_oom(
+                    model, train_loader, cfg, phase, task_logvars, optimizer,
+                    scaler, ema, alpha, cfg.grad_accum, ckpt_cb=_mid_ckpt,
+                    resume_state=resume_progress, restore_rng=resume_rng)
+            except HostMemoryLimit as e:
+                print(f"\n  [memory] {e}. Resume with main(['train', '--resume']).")
+                paused = True
                 break
-            except (_OOM, _IllegalAccess) as e:
-                _msg = str(e).lower()
-                # FIX (v11.4.7): an illegal memory access poisons the CUDA
-                # context — NOTHING after it can run, so retrying (even with
-                # a smaller batch) would just fail in a loop. Abort with an
-                # actionable hint instead. (OOM, in contrast, is recoverable.)
-                if "illegal memory access" in _msg:
-                    if MIRROR_ACTIVE:
-                        print("\n  [gpu] FATAL: CUDA illegal memory access "
-                              "under DataParallel mirror mode.\n"
-                              "        Re-run with --no-mirror (single GPU) "
-                              "and report the log.\n"
-                              "        NOTE: the CUDA context is corrupted; "
-                              "the process cannot continue.\n")
-                    else:
-                        print("\n  [gpu] FATAL: CUDA illegal memory access "
-                              "(single-GPU run).\n"
-                              "        The CUDA context is corrupted.\n")
-                    raise
-                gc.collect(); torch.cuda.empty_cache()
-                print(f"  [gpu] CUDA OOM during epoch {ep1} "
-                      f"(mirror={'ON' if MIRROR_ACTIVE else 'off'}, "
-                      f"batch={cfg.batch_size}, accum={grad_accum})")
-                if cfg.batch_size > 1:
-                    cfg.batch_size = max(1, cfg.batch_size // 2)
-                    print(f"  [gpu] CUDA OOM -> retrying epoch {ep1} with "
-                          f"batch_size={cfg.batch_size}")
-                    # v11.5.7: a halved batch below the GPU count turns DP
-                    # into overhead — shed the wrapper in the healed state.
-                    if cfg.batch_size < N_GPUS and MIRROR_ACTIVE:
-                        print("  [gpu] batch_size < GPU count -> dropping "
-                              "mirror (single GPU)")
-                        model = unwrap(model)
-                        core = model
-                        cfg.mirror_gpus = False
-                        wrap_mirror(model, False)
-                    train_loader, train_stream = make_loader(
-                        train_scenes, cfg, True, cfg.max_train_patches)
-                    val_loader, _ = make_loader(val_scenes, cfg, False,
-                                                cfg.max_val_patches)
-                    train_stream.set_epoch(ep1)
-                    optimizer.zero_grad(set_to_none=True)
-                    continue
-                if MIRROR_ACTIVE:
-                    # batch=1 already runs a single replica; drop the DP
-                    # wrapper (broadcast overhead, scatter edge cases).
-                    print("  [gpu] CUDA OOM -> dropping mirror mode "
-                          "(single GPU), keeping batch_size=1")
-                    model = unwrap(model)
-                    core = model
-                    cfg.mirror_gpus = False
-                    wrap_mirror(model, False)      # resets MIRROR_ACTIVE
-                    optimizer.zero_grad(set_to_none=True)
-                    continue
-                if grad_accum > 1:
-                    grad_accum = max(1, grad_accum // 2)
-                    print(f"  [gpu] CUDA OOM -> retrying epoch {ep1} with "
-                          f"grad_accum={grad_accum}")
-                    optimizer.zero_grad(set_to_none=True)
-                    continue
-                raise
+            if oom_message is None:
+                resume_progress = None
+                resume_rng = None
+                break
+            if resume_progress is not None:
+                raise RuntimeError(
+                    "OOM during a partially resumed epoch. No updates were "
+                    "repeated. Restart the process and resume the exact "
+                    "checkpoint, or start fresh with a smaller patch/batch.")
+            can_reduce = cfg.batch_size > 1 or MIRROR_ACTIVE
+            if not can_reduce:
+                raise RuntimeError(
+                    "CUDA OOM at single-GPU batch=1. Reduce --patch-size "
+                    "(192 or 128), keep gradient checkpointing enabled, and "
+                    "resume from the last complete checkpoint.")
+            print(f"  [gpu] OOM in epoch {ep1}; forward/backward frames released; "
+                  "restoring epoch-start state", flush=True)
+            gc.collect()
+            if DEVICE.type == "cuda":
+                torch.cuda.empty_cache()
+            old_effective = cfg.batch_size * cfg.grad_accum
+            if MIRROR_ACTIVE:
+                model = unwrap(model)
+                core = model
+                cfg.mirror_gpus = False
+                wrap_mirror(model, False)
+            if cfg.batch_size > 1:
+                cfg.batch_size = max(1, cfg.batch_size // 2)
+            cfg.grad_accum = max(1, math.ceil(old_effective / cfg.batch_size))
+            epoch_start.seek(0)
+            start_ckpt = torch.load(epoch_start, map_location="cpu",
+                                    weights_only=False)
+            resume_rng = start_ckpt.get("rng")
+            _restore_training_state(start_ckpt, core, ema, optimizer,
+                                    scheduler, scaler, task_logvars)
+            del start_ckpt
+            train_loader, train_stream = make_loader(
+                train_scenes, cfg, True, cfg.max_train_patches)
+            val_loader, _ = make_loader(
+                val_scenes, cfg, False, cfg.max_val_patches)
+            train_stream.set_epoch(ep1)
+            print(f"  [gpu] clean retry: batch={cfg.batch_size}, "
+                  f"accum={cfg.grad_accum}, effective="
+                  f"{cfg.batch_size * cfg.grad_accum}", flush=True)
+        epoch_start.close()
+        if paused or stopped_early:
+            break
+
         scheduler.step()
-        ema.store(model); ema.copy_to(model)
-        va = run_epoch(model, val_loader, cfg, phase=3)
+        ema.store(model)
+        ema.copy_to(model)
+        va = run_epoch(model, val_loader, cfg, phase=phase,
+                       task_logvars=task_logvars)
         ema.restore(model)
-        _host_trim()          # v11.5.2: return freed heap to the OS per epoch
-        torch.cuda.empty_cache()   # v11.5.7: release cached blocks (VRAM
-        # fragmentation crept to 13.4/15 GB over yesterday's session and
-        # triggered the batch=2 OOM; a per-epoch defrag keeps headroom).
+        if not np.isfinite(va["miou"]):
+            raise RuntimeError(
+                "validation produced no valid segmentation pixels; check the "
+                "validation labels, split directory, and coverage filters")
+        _host_trim()
+        if DEVICE.type == "cuda":
+            torch.cuda.empty_cache()
+        last_completed_ep = ep1
+        epoch_seconds = time.time() - t0
         lr_now = optimizer.param_groups[0]["lr"]
         print(f"ep {ep1:3d}/{cfg.epochs} [P{phase}] lr={lr_now:.2e} "
               f"loss={tr['loss']:.4f} miou={tr['miou']:.3f} | "
               f"val loss={va['loss']:.4f} miou={va['miou']:.3f} "
-              f"F1={va['change_f1']:.3f} hydMAE={va['hydro_mae']:.4f} "
-              f"canMAE={va['canopy_mae']:.3f} ({time.time() - t0:.0f}s)")
+              f"F1={va['change_f1']:.3f} bestF1={va['change_best_f1']:.3f}"
+              f"@{va['change_best_threshold']:.3g} "
+              f"hydMAE={va['hydro_mae']:.4f} "
+              f"canMAE={va['canopy_mae']:.3f} ({epoch_seconds:.0f}s)")
         with open(csv_path, "a") as f:
             f.write(f"{ep1},{phase},{lr_now:.3e},{tr['loss']:.5f},"
                     f"{tr['miou']:.4f},{va['loss']:.5f},{va['miou']:.4f},"
-                    f"{va['change_f1']:.4f},{va['carbon_mae']:.5f},"
-                    f"{va['hydro_mae']:.5f},{va['canopy_mae']:.5f}\n")
-        # v11.6.2: report visuals — regenerate the training curves from the
-        # CSV after every epoch (one read + one PNG, fault-isolated).
-        try:
-            plot_training_curves(csv_path, WORK_DIR)
-        except Exception:
-            pass
-        payload = {"model": core.state_dict(), "ema": ema.shadow,
-                   "norm_mean": mean, "norm_var": var, "alpha": alpha,
-                   "cfg": asdict(cfg), "epoch": ep1, "val_miou": va["miou"],
-                   "version": VERSION, "dataset_fingerprint": fp,
-                   "seg_temperature": cfg.seg_temperature,
-                   "change_conformal_q": cfg.change_conformal_q}
-        torch.save(payload, ckpt_last)
-        _prev_best = best
-        if va["miou"] >= best:
+                    f"{va['miou_all']:.4f},{va['change_f1']:.4f},"
+                    f"{va['change_precision']:.4f},{va['change_recall']:.4f},"
+                    f"{va['change_best_f1']:.4f},{va['change_best_threshold']:.4f},"
+                    f"{va['carbon_mae']:.5f},{va['hydro_mae']:.5f},"
+                    f"{va['canopy_mae']:.5f},{epoch_seconds:.1f}\n")
+
+        def _per_class_iou(result):
+            metric = ConfusionMatrix(cfg.num_classes)
+            metric.cm = result["cm"]
+            return [float(x) for x in metric.iou()]
+
+        val_metrics = {k: va[k] for k in ALL_TASKS if k in va}
+        for key in ("carbon_mae", "hydro_mae", "canopy_mae", "change_f1",
+                    "change_best_f1", "change_best_threshold"):
+            val_metrics[key] = va[key]
+        history = {
+            "epoch": ep1, "phase": phase, "lr": lr_now,
+            "seconds": epoch_seconds,
+            "train": {k: tr[k] for k in ALL_TASKS if k in tr}, "val": val_metrics,
+            "train_iou": _per_class_iou(tr), "val_iou": _per_class_iou(va),
+            "val_support": va["cm"].sum(1).astype(np.int64).tolist(),
+            "train_miou": tr["miou"], "val_miou": va["miou"],
+            "val_miou_all": va["miou_all"], "change_pr": va["change_pr"],
+            "task_weights": ({t: float(torch.exp(-task_logvars[t]).detach().cpu())
+                              for t in ALL_TASKS} if task_logvars is not None else {}),
+        }
+        with open(history_path, "a") as f:
+            f.write(json.dumps(history) + "\n")
+        np.savetxt(os.path.join(WORK_DIR, "confusion_val.csv"), va["cm"],
+                   fmt="%d", delimiter=",")
+        for name, call in (
+                ("basic curves", lambda: plot_training_curves(csv_path, WORK_DIR)),
+                ("diagnostic curves", lambda: plot_diagnostic_curves(
+                    history_path, WORK_DIR, cfg)),
+                ("change diagnostics", lambda: plot_change_diagnostics(
+                    va["change_pr"], WORK_DIR)),
+                ("confusion matrix", lambda: plot_validation_confusion(
+                    va["cm"], WORK_DIR))):
+            try:
+                call()
+            except Exception as e:
+                print(f"  [viz] {name} failed (non-fatal): {e}")
+
+        previous_best = best
+        improved = va["miou"] > best
+        if improved:
             best = va["miou"]
-            torch.save(payload, ckpt_best)
-            print(f"  [ckpt] new best val mIoU={best:.3f} -> {ckpt_best}")
-        # v11.6.0: early stop — armed only after the EMA warmup (val mIoU
-        # is EMA-based and lags ~10 epochs at decay 0.999; an unguarded
-        # patience would fire during that plateau and stop prematurely).
-        # Stall counts epochs without a STRICT new high (>= ties are not
-        # progress); when it fires, the post-loop calibration still runs
-        # and best_v11.pt is untouched.
+        should_stop = False
         if ep1 >= cfg.early_stop_min_epoch:
-            if va["miou"] > _prev_best:
-                _stall = 0
-            else:
-                _stall += 1
-                if _stall >= cfg.early_stop_patience:
-                    print(f"\n  [early-stop] no new best val mIoU for "
-                          f"{cfg.early_stop_patience} epochs (best {best:.4f}) "
-                          f"— stopping at epoch {ep1}. best_v11.pt is intact.")
-                    break
+            stall = 0 if va["miou"] > previous_best else stall + 1
+            should_stop = stall >= cfg.early_stop_patience
+        payload = _training_payload(
+            core, ema, optimizer, scheduler, scaler, task_logvars, cfg,
+            mean, var, alpha, fingerprint, ep1, best, va["miou"], True,
+            progress=None, stall=stall)
+        _atomic_torch_save(payload, ckpt_last)
+        if improved:
+            _atomic_torch_save(payload, ckpt_best)
+            print(f"  [ckpt] new best val mIoU={best:.3f} -> {ckpt_best}")
+        if should_stop:
+            print(f"\n  [early-stop] no strict val mIoU improvement for "
+                  f"{stall} epochs; best={best:.4f}")
+            stopped_early = True
+            break
 
     cfg.save(os.path.join(WORK_DIR, "config_v11.json"))
+    dataset_meta = {"fingerprint": fingerprint, "n_files": n_files,
+                    "train_dir": cfg.train_dir,
+                    "timestamp_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ",
+                                                   time.gmtime())}
     with open(os.path.join(WORK_DIR, "dataset_version.json"), "w") as f:
-        json.dump({"fingerprint": fp, "n_files": nf,
-                   "train_dir": cfg.train_dir,
-                   "timestamp_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ",
-                                                  time.gmtime())}, f, indent=2)
-    # post-training calibration is fault-isolated (v8 V8-7 lesson)
+        json.dump(dataset_meta, f, indent=2)
+    if paused or last_completed_ep < 1:
+        print(f"Training paused before a new completed epoch. Resume with "
+              f"main(['train', '--resume']). Best artifact: {ckpt_best}")
+        return ckpt_best
+
+    core.set_phase(3)
     try:
         ema.copy_to(model)
         calibrate_temperature(model, val_loader, cfg)
         calibrate_change_conformal(model, val_loader, cfg)
-        # FIX (v11.1): do NOT clobber ckpt_best (the best-mIoU epoch) with
-        # final-epoch weights; the calibrated final model gets its own file.
         ckpt_final = os.path.join(WORK_DIR, "final_calibrated_v11.pt")
-        torch.save({"model": model.state_dict(), "ema": ema.shadow,
-                    "norm_mean": mean, "norm_var": var, "alpha": alpha,
-                    "cfg": asdict(cfg), "epoch": cfg.epochs,
-                    "val_miou": best, "version": VERSION,
-                    "dataset_fingerprint": fp,
-                    "seg_temperature": cfg.seg_temperature,
-                    "change_conformal_q": cfg.change_conformal_q}, ckpt_final)
+        final = {"model": core.state_dict(), "ema": ema.shadow,
+                 "norm_mean": mean, "norm_var": var, "alpha": alpha,
+                 "cfg": asdict(cfg), "epoch": last_completed_ep,
+                 "val_miou": best, "version": VERSION,
+                 "dataset_fingerprint": fingerprint,
+                 "seg_temperature": cfg.seg_temperature,
+                 "change_conformal_q": cfg.change_conformal_q}
+        _atomic_torch_save(final, ckpt_final)
         print(f"  [calibration] final calibrated model -> {ckpt_final}")
     except Exception as e:
-        print(f"  [calibration] FAILED (non-fatal, ckpt intact): {e}")
+        print(f"  [calibration] FAILED (non-fatal, checkpoints intact): {e}")
     print(f"\nTraining complete. best val mIoU={best:.3f}\n{ckpt_best}")
     return ckpt_best
+
+
+def benchmark(cfg=None, micro_batches=20):
+    """Time the production forward/backward/data path without saving a model."""
+    cfg = cfg or CFG
+    cfg.check()
+    if micro_batches < 1:
+        raise ValueError("benchmark micro_batches must be positive")
+    _maybe_install_mamba()
+    _assert_scan_is_safe(cfg)
+    _seed_everything(cfg.seed)
+    scenes = discover_scenes(cfg.train_dir)
+    if not scenes:
+        raise RuntimeError("benchmark: no training scenes found; set --train-dir")
+    validate_heads_vs_data(scenes, cfg)
+    mean, var, alpha = load_or_compute_stats(scenes, cfg)
+    loader, stream = make_loader(scenes, cfg, True, cfg.max_train_patches)
+    stream.set_epoch(1)
+    model = wrap_mirror(BlueSentinelV11(cfg, mean, var).to(DEVICE),
+                        cfg.mirror_gpus)
+    core = unwrap(model)
+    core.set_phase(3)  # worst-case production head/decoder path
+    tasks = None
+    if cfg.task_weighting == "learned":
+        tasks = nn.ParameterDict({t: nn.Parameter(torch.zeros(()))
+                                  for t in ALL_TASKS}).to(DEVICE)
+    optimizer = make_optimizer(core, tasks, cfg)
+    scaler = _make_grad_scaler(cfg)
+    ema = ModelEMA(model, cfg.ema_decay)
+    gc.collect()
+    if DEVICE.type == "cuda":
+        torch.cuda.empty_cache()
+        torch.cuda.reset_peak_memory_stats()
+        torch.cuda.synchronize()
+    start_rss = _process_tree_pss_mb()
+    started = time.perf_counter()
+    result = run_epoch_accum(
+        model, loader, cfg, 3, tasks, optimizer, scaler, ema, alpha,
+        grad_accum=cfg.grad_accum, max_micro_batches=micro_batches)
+    if DEVICE.type == "cuda":
+        torch.cuda.synchronize()
+    elapsed = time.perf_counter() - started
+    done = result["micro_batches"]
+    if done == 0:
+        raise RuntimeError("benchmark emitted zero batches")
+    end_rss = _process_tree_pss_mb()
+    print("\n=== PRODUCTION BENCHMARK ===")
+    print(f"shape: B={cfg.batch_size} T={cfg.temporal_steps} "
+          f"patch={cfg.patch_size} accum={cfg.grad_accum} workers={cfg.num_workers}")
+    print(f"micro-batches={done}; optimizer-steps={result['optimizer_steps']}; "
+          f"elapsed={elapsed:.1f}s")
+    print(f"throughput: {elapsed / done:.3f}s/micro-batch; "
+          f"{done * cfg.batch_size / elapsed:.2f} patches/s")
+    print(f"process-tree PSS: {start_rss:.0f} -> {end_rss:.0f} MB")
+    if DEVICE.type == "cuda":
+        print(f"CUDA peak allocated={torch.cuda.max_memory_allocated() / 1e9:.2f}GB; "
+              f"reserved={torch.cuda.max_memory_reserved() / 1e9:.2f}GB")
+    print("Estimate any epoch as seconds/micro-batch × its actual micro-batch "
+          "count. Include validation, checkpoint and resume-skip time separately.")
+    del model, core, optimizer, ema, tasks, loader
+    wrap_mirror(nn.Module(), False)  # reset the global DP/autocast flag
+    gc.collect()
+    if DEVICE.type == "cuda":
+        torch.cuda.empty_cache()
+    return {"elapsed_seconds": elapsed, "micro_batches": done,
+            "seconds_per_micro_batch": elapsed / done,
+            "start_pss_mb": start_rss, "end_pss_mb": end_rss}
 
 
 # ==============================================================================
 # 15. CHECKPOINT / EVAL / CALIBRATION
 # ==============================================================================
-def load_checkpoint(path, device=DEVICE):
+def load_checkpoint(path, device=DEVICE, strict=True, mirror=False):
     ckpt = torch.load(path, map_location=device, weights_only=False)
-    cfg_d = ckpt["cfg"]
-    # FIX (v11.4.5): ignore fields removed in newer versions (e.g.
-    # mirror_gpus from pre-11.4.4 checkpoints) instead of crashing.
-    known = set(Config.__dataclass_fields__)
-    cfg_d = {k: v for k, v in cfg_d.items() if k in known}
-    for k in Config._TUPLES:
-        if k in cfg_d:
-            cfg_d[k] = tuple(cfg_d[k])
-    cfg = Config(**cfg_d)
+    cfg = _checkpoint_cfg(ckpt)
+    cfg.check()
     model = BlueSentinelV11(cfg, ckpt["norm_mean"], ckpt["norm_var"]).to(device)
     src = ckpt.get("ema", ckpt["model"])
-    # FIX (v11.4.5): strip legacy 'module.' prefixes from checkpoints saved
-    # under the removed DataParallel wrapper; tolerate missing keys too.
-    if isinstance(src, dict):
-        src = {(k[7:] if isinstance(k, str) and k.startswith("module.") else k): v
-               for k, v in src.items()}
-    missing, unexpected = model.load_state_dict(src, strict=False)
-    if missing or unexpected:
-        print(f"  [ckpt] {len(missing)} missing / {len(unexpected)} unexpected "
-              f"keys (left at init)")
+    src = {(k[7:] if isinstance(k, str) and k.startswith("module.") else k): v
+           for k, v in src.items()}
+    # Silent strict=False loading can evaluate a randomly initialized head.
+    # Compatibility relaxation must be an explicit caller decision.
+    model.load_state_dict(src, strict=strict)
     cfg.seg_temperature = float(ckpt.get("seg_temperature", 1.0))
     cfg.change_conformal_q = float(ckpt.get("change_conformal_q", 0.0))
+    cfg.mirror_gpus = bool(mirror)
     model.eval()
-    model = wrap_mirror(model, cfg.mirror_gpus)   # mirror at eval/export too
+    model = wrap_mirror(model, cfg.mirror_gpus)
     print(f"Loaded {path} (ep={ckpt.get('epoch')}, "
-          f"mIoU={ckpt.get('val_miou', 0):.3f})")
+          f"mIoU={ckpt.get('val_miou', 0):.3f}, strict={strict})")
     return model, cfg
 
 
@@ -3224,14 +3750,28 @@ def evaluate(model, cfg, scene_descs, split="test"):
     print(f"\n-- {split} results --")
     for i, n in enumerate(CLASS_NAMES):
         print(f"  {n:18s} IoU={per[i]:.3f}  px={res['cm'][i].sum():,}")
-    print(f"  mIoU={res['miou']:.3f} | change F1={res['change_f1']:.3f} | "
-          f"hydro MAE={res['hydro_mae']:.4f} m | canopy MAE="
+    print(f"  mIoU={res['miou']:.3f} | all-class mIoU={res['miou_all']:.3f} | "
+          f"change F1={res['change_f1']:.3f} | best F1={res['change_best_f1']:.3f}"
+          f" @ {res['change_best_threshold']:.3g} | hydro MAE="
+          f"{res['hydro_mae']:.4f} m | canopy MAE="
           f"{res['canopy_mae'] * cfg.height_scale:.2f} m")
     np.savetxt(os.path.join(WORK_DIR, f"confusion_{split}.csv"),
                res["cm"], fmt="%d", delimiter=",")
+    metrics = {n: {"iou": float(per[i]), "true_pixels": int(res["cm"][i].sum())}
+               for i, n in enumerate(CLASS_NAMES)}
+    metrics.update({"mIoU_present_classes": res["miou"],
+                    "mIoU_absent_classes_zero": res["miou_all"],
+                    "change_f1_at_0.5": res["change_f1"],
+                    "change_best_threshold": res["change_best_threshold"],
+                    "change_best_f1": res["change_best_f1"],
+                    "carbon_mae_t_per_ha": res["carbon_mae"] * cfg.carbon_scale,
+                    "hydro_mae_m": res["hydro_mae"],
+                    "canopy_mae_m": res["canopy_mae"] * cfg.height_scale,
+                    "change_pr": res["change_pr"]})
     with open(os.path.join(WORK_DIR, "metrics.json"), "w") as f:
-        json.dump({n: {"iou": float(per[i])} for i, n in
-                   enumerate(CLASS_NAMES)} | {"mIoU": res["miou"]}, f, indent=2)
+        json.dump(metrics, f, indent=2)
+    plot_change_diagnostics(res["change_pr"], WORK_DIR, suffix=f"_{split}")
+    plot_validation_confusion(res["cm"], WORK_DIR, suffix=f"_{split}")
     return res
 
 
@@ -3247,7 +3787,7 @@ def calibrate_temperature(model, val_loader, cfg, max_batches=10):
         p = F.softmax(out["seg"].float(), 1).permute(0, 2, 3, 1) \
             .reshape(-1, cfg.num_classes).cpu().numpy()
         y = batch["label"].reshape(-1).cpu().numpy()
-        v = y != cfg.ignore_label
+        v = (y != cfg.ignore_label) & (y >= 0) & (y < cfg.num_classes)
         if v.any():
             probs.append(p[v]); labels.append(y[v])
     if not probs:
@@ -3296,15 +3836,19 @@ def calibrate_change_conformal(model, val_loader, cfg, max_batches=15):
         return None
     if n < 1000:
         print(f"  [conformal] WARNING: n={n} is small; guarantee is loose.")
-    level = min(1.0, math.ceil((n + 1) * (1.0 - alpha)) / n)
-    thr = float(1.0 - np.quantile(s, level))
+    rank = min(n, max(1, math.ceil((n + 1) * (1.0 - alpha))))
+    quantile = float(np.sort(s)[rank - 1])  # finite-sample order statistic
+    thr = float(1.0 - quantile)
     cfg.change_conformal_q = thr
-    cert = {"type": "split-conformal change alert calibration",
+    cert = {"type": "positive-pixel split-conformal recall calibration",
             "alpha": alpha, "threshold": thr, "n_positive_pixels": n,
             "timestamp_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-            "caveat": ("Marginal coverage (1-alpha) holds only under "
-                       "exchangeability of calibration and deployment data. "
-                       "Recalibrate on region/season/sensor change.")}
+            "caveat": ("Targets approximate positive-pixel recall only; it does "
+                       "not bound false positives or precision. Formal coverage "
+                       "requires exchangeability and calibration data separate "
+                       "from model selection. Spatially correlated pixels and "
+                       "AOI-level shifts weaken the guarantee. Recalibrate on "
+                       "region/season/sensor/date change.")}
     with open(os.path.join(WORK_DIR, "calibration_certificate.json"), "w") as f:
         json.dump(cert, f, indent=2)
     print(f"  [conformal] threshold={thr:.3f} (alpha={alpha}, n={n:,})")
@@ -3498,6 +4042,32 @@ def predict_scene(model, scene, cfg, batch_size=None, tta=None, overlap=None,
         "canopy_height_m": (out["canopy"] * cfg.height_scale)
         .astype(np.float32)[:h, :w],
     }
+    # Disabled heads have random, untrained weights. Never export their outputs
+    # as environmental products: continuous values become NaN and class/alert
+    # rasters use the established 255 ignore value.
+    active = set(cfg.active_heads)
+    unavailable_fields = {
+        "species": ("species_probs", "species_classes"),
+        "change": ("change_prob", "change_alert"),
+        "change_year": ("change_year",),
+        "recovery": ("recovery_prob",), "damage": ("damage_prob",),
+        "carbon": ("carbon_mean", "carbon_std", "carbon_ci_lower",
+                   "carbon_ci_upper"),
+        "eco": ("eco_temp", "eco_moisture"), "risk": ("risk_index",),
+        "canopy": ("canopy_height_m",), "hydro": ("hydro_depth_m", "hydro_std_m"),
+    }
+    masked = []
+    for head, fields in unavailable_fields.items():
+        if head in active:
+            continue
+        masked.append(head)
+        for product_name in fields:
+            if product_name in ("species_classes", "change_alert"):
+                res[product_name].fill(255)
+            else:
+                res[product_name].fill(np.nan)
+    if masked:
+        print(f"  [predict] unavailable heads masked (NaN/255): {masked}")
     res["mangrove_extent"] = ((res["classes"] == 3) |
                               (res["classes"] == 4)).astype(np.uint8)
     if mc_sq is not None:
@@ -3769,6 +4339,228 @@ def plot_dataset_overview(scene_descs, cfg, out_dir=None, max_scenes=4):
 # ==============================================================================
 # 18. ACTIVE-LEARNING REVIEW QUEUE (v8 port)
 # ==============================================================================
+def _coverage_one(desc, cfg, split):
+    kind, path = desc
+    cube = None
+    if kind == "npz":
+        with np.load(path) as data:
+            cube = data["cube"]
+    if kind == "npz":
+        label = np.where(np.isfinite(cube[-1, 18]), cube[-1, 18], 255).astype(np.int64)
+        gedi = cube[-1, 17]
+        change = recovery = None
+    else:
+        files = sorted(glob.glob(os.path.join(path, "*.npz")),
+                       key=lambda p: (_npz_date(p), p))
+        with np.load(files[-1]) as data:
+            label = data["label"].astype(np.int64)
+            change = data["change"] if "change" in data.files else None
+            recovery = data["recovery"] if "recovery" in data.files else None
+            gedi = data["gedi"] if "gedi" in data.files else None
+    valid = (label >= 0) & (label < cfg.num_classes)
+    counts = np.bincount(label[valid], minlength=cfg.num_classes).astype(np.int64)
+    total = int(valid.sum())
+    mangrove = int(counts[3] + counts[4]) if cfg.num_classes > 4 else 0
+    return {
+        "scene": os.path.basename(path.rstrip("/")) or os.path.basename(path),
+        "split": split, "class_counts": counts.tolist(),
+        "valid_pixels": total, "ignore_pixels": int((~valid).sum()),
+        "mangrove_pixels": mangrove,
+        "mangrove_fraction": mangrove / max(total, 1),
+        "change_positive_pixels": int((change == 1).sum()) if change is not None else 0,
+        "recovery_positive_pixels": int((recovery == 1).sum()) if recovery is not None else 0,
+        "gedi_valid_pixels": int(np.isfinite(gedi).sum()) if gedi is not None else 0,
+    }
+
+
+def analyze_label_coverage(split_scenes, cfg, out_dir=None):
+    """Measure full-AOI label support before spending GPU time."""
+    out_dir = out_dir or WORK_DIR
+    records = []
+    for split, scenes in split_scenes.items():
+        for desc in scenes:
+            try:
+                records.append(_coverage_one(desc, cfg, split))
+            except Exception as e:
+                print(f"  [coverage] {desc[1]} failed: {str(e)[:120]}")
+    payload = {"classes": CLASS_NAMES, "scenes": records}
+    with open(os.path.join(out_dir, "label_coverage.json"), "w") as f:
+        json.dump(payload, f, indent=2)
+    for row in records:
+        print(f"  [coverage] {row['split']}/{row['scene']}: "
+              f"mangrove={row['mangrove_pixels']:,} "
+              f"({row['mangrove_fraction']:.2%}), "
+              f"change+={row['change_positive_pixels']:,}, "
+              f"GEDI={row['gedi_valid_pixels']:,}")
+        if row["change_positive_pixels"] == 0:
+            print("    WARNING: zero positive change labels in this AOI")
+    plt = _mpl()
+    if plt is None or not records:
+        return records
+    fig, axes = plt.subplots(1, 2, figsize=(18, 7))
+    names = [f"{r['split']}/{r['scene']}" for r in records]
+    bottom = np.zeros(len(records))
+    for index, class_name in enumerate(CLASS_NAMES):
+        values = np.array([r["class_counts"][index] for r in records], float)
+        values /= np.maximum([r["valid_pixels"] for r in records], 1)
+        axes[0].bar(names, values, bottom=bottom, label=class_name,
+                    color=CLASS_COLORS[index])
+        bottom += values
+    axes[0].set_ylim(0, 1); axes[0].set_ylabel("fraction of valid labels")
+    axes[0].set_title("Full-AOI class coverage")
+    axes[0].legend(fontsize=8, loc="upper right")
+    axes[0].tick_params(axis="x", rotation=30)
+    change = [r["change_positive_pixels"] for r in records]
+    axes[1].bar(names, np.asarray(change) + 1, color="#D62728")
+    axes[1].set_yscale("log"); axes[1].set_ylabel("positive pixels + 1 (log)")
+    axes[1].set_title("Change supervision support (zero bars = no positives)")
+    axes[1].tick_params(axis="x", rotation=30)
+    fig.suptitle(f"Blue Sentinel v{VERSION} — label support before training")
+    fig.tight_layout()
+    fig.savefig(os.path.join(out_dir, "label_coverage.png"), dpi=140,
+                bbox_inches="tight")
+    plt.close(fig)
+    return records
+
+
+def _fixed_segmentation_loss(metrics, cfg):
+    """One fixed-weight quantity that is comparable across all three phases."""
+    return (metrics.get("seg", 0.0)
+            + cfg.deep_supervision_weight * metrics.get("seg_deep", 0.0)
+            + cfg.fixed_loss_weights.get("quality", 0.2) * metrics.get("quality", 0.0)
+            + cfg.fixed_loss_weights.get("boundary", 0.3) * metrics.get("boundary", 0.0))
+
+
+def plot_diagnostic_curves(history_path, out_dir, cfg):
+    if not os.path.exists(history_path):
+        return None
+    with open(history_path) as f:
+        rows = [json.loads(line) for line in f if line.strip()]
+    plt = _mpl()
+    if plt is None or not rows:
+        return None
+    ep = [r["epoch"] for r in rows]
+    fig, axes = plt.subplots(3, 3, figsize=(22, 16))
+    axes = axes.ravel()
+    for split, color in (("train", "#D62728"), ("val", "#6A3D9A")):
+        values = [_fixed_segmentation_loss(r[split], cfg) for r in rows]
+        axes[0].plot(ep, values, marker="o", label=split, color=color)
+    axes[0].set_yscale("log"); axes[0].set_title("Fixed-weight segmentation loss")
+    axes[0].set_xlabel("epoch"); axes[0].legend()
+    task_names = ("change", "change_year", "recovery", "carbon", "eco",
+                  "hydro", "canopy")
+    for panel, split in ((1, "train"), (2, "val")):
+        for task in task_names:
+            if any(task in r[split] for r in rows):
+                values = [r[split].get(task, np.nan) for r in rows]
+                axes[panel].plot(ep, values, marker="o", label=task)
+        axes[panel].set_yscale("log")
+        axes[panel].set_title(f"{split} losses by task (phase-sensitive)")
+        axes[panel].set_xlabel("epoch"); axes[panel].legend(fontsize=8)
+    for index, name in enumerate(CLASS_NAMES):
+        values = [r["val_iou"][index] for r in rows]
+        axes[3].plot(ep, values, marker="o", label=name, color=CLASS_COLORS[index])
+    axes[3].set_ylim(0, 1); axes[3].set_title("Validation IoU by class")
+    axes[3].set_xlabel("epoch"); axes[3].legend(fontsize=8)
+    axes[4].plot(ep, [r["val"]["carbon_mae"] * cfg.carbon_scale for r in rows],
+                 marker="o", label="carbon MAE (t/ha)")
+    axes[4].plot(ep, [r["val"]["hydro_mae"] for r in rows],
+                 marker="o", label="hydro MAE (m)")
+    axes[4].plot(ep, [r["val"]["canopy_mae"] * cfg.height_scale for r in rows],
+                 marker="o", label="canopy MAE (m)")
+    axes[4].set_title("Auxiliary errors in physical units")
+    axes[4].set_xlabel("epoch"); axes[4].legend(fontsize=8)
+    axes[5].plot(ep, [r["val"]["change_f1"] for r in rows], marker="o",
+                 label="F1 @ 0.5")
+    axes[5].plot(ep, [r["val"]["change_best_f1"] for r in rows], marker="o",
+                 label="best F1 over thresholds")
+    axes[5].set_ylim(0, 1); axes[5].set_title("Change detection")
+    axes[5].set_xlabel("epoch"); axes[5].legend()
+    axes[6].plot(ep, [r["val"]["change_best_threshold"] for r in rows],
+                 marker="o", color="#D62728")
+    axes[6].set_ylim(0, 1); axes[6].set_title("Best-F1 change threshold")
+    axes[6].set_xlabel("epoch")
+    axes[7].plot(ep, [r["train_miou"] for r in rows], marker="o", label="train")
+    axes[7].plot(ep, [r["val_miou"] for r in rows], marker="o", label="val: present classes")
+    axes[7].plot(ep, [r["val_miou_all"] for r in rows], marker="o",
+                 label="val: absent classes = 0")
+    axes[7].set_ylim(0, 1); axes[7].set_title("mIoU with explicit absent-class policy")
+    axes[7].set_xlabel("epoch"); axes[7].legend(fontsize=8)
+    for task in task_names:
+        if any(task in r.get("task_weights", {}) for r in rows):
+            axes[8].plot(ep, [r.get("task_weights", {}).get(task, np.nan)
+                              for r in rows], marker="o", label=task)
+    axes[8].set_yscale("log"); axes[8].set_title("Learned inverse task weights exp(-logvar)")
+    axes[8].set_xlabel("epoch"); axes[8].legend(fontsize=8)
+    for ax in axes:
+        ax.grid(alpha=0.2)
+    fig.suptitle(f"Blue Sentinel v{VERSION} — scientific diagnostics", fontsize=18)
+    fig.tight_layout(rect=(0, 0, 1, 0.97))
+    path = os.path.join(out_dir, "diagnostic_curves.png")
+    fig.savefig(path, dpi=140, bbox_inches="tight"); plt.close(fig)
+    return path
+
+
+def plot_change_diagnostics(summary, out_dir, suffix=""):
+    plt = _mpl()
+    edges = np.asarray(summary["hist_edges"])
+    centers = (edges[:-1] + edges[1:]) / 2
+    rows = summary["thresholds"]
+    if plt is not None:
+        fig, axes = plt.subplots(1, 2, figsize=(15, 6))
+        recall = [r["recall"] for r in rows]
+        precision = [r["precision"] for r in rows]
+        order = np.argsort(recall)
+        axes[0].plot(np.asarray(recall)[order], np.asarray(precision)[order],
+                     marker="o")
+        best = summary["best"]
+        if np.isfinite(best["threshold"]) and np.isfinite(best["f1"]):
+            axes[0].scatter([best["recall"]], [best["precision"]], s=130, marker="*",
+                            label=f"best F1={best['f1']:.3f} @ {best['threshold']:.3g}")
+        axes[0].set_xlim(0, 1); axes[0].set_ylim(0, 1)
+        axes[0].set_xlabel("recall"); axes[0].set_ylabel("precision")
+        axes[0].set_title("Change precision–recall by threshold"); axes[0].legend()
+        axes[1].step(centers, np.asarray(summary["negative_hist"]) + 1,
+                     where="mid", label="negative + 1")
+        axes[1].step(centers, np.asarray(summary["positive_hist"]) + 1,
+                     where="mid", label="positive + 1")
+        axes[1].set_yscale("log"); axes[1].set_xlabel("predicted change probability")
+        axes[1].set_ylabel("pixels + 1 (log)"); axes[1].set_title("Score separation")
+        axes[1].legend()
+        fig.suptitle(f"positives={summary['positive_pixels']:,}, "
+                     f"negatives={summary['negative_pixels']:,}")
+        fig.tight_layout()
+        fig.savefig(os.path.join(out_dir, f"change_diagnostics{suffix}.png"),
+                    dpi=140, bbox_inches="tight")
+        plt.close(fig)
+    with open(os.path.join(out_dir, f"change_diagnostics{suffix}.json"), "w") as f:
+        json.dump(summary, f, indent=2)
+
+
+def plot_validation_confusion(cm, out_dir, suffix=""):
+    plt = _mpl()
+    if plt is None:
+        return None
+    cm = np.asarray(cm)
+    normalized = cm / np.maximum(cm.sum(1, keepdims=True), 1)
+    fig, ax = plt.subplots(figsize=(10, 8))
+    image = ax.imshow(normalized, vmin=0, vmax=1, cmap="Blues")
+    ax.set_xticks(range(len(CLASS_NAMES)), CLASS_NAMES, rotation=35, ha="right")
+    ax.set_yticks(range(len(CLASS_NAMES)), CLASS_NAMES)
+    ax.set_xlabel("predicted"); ax.set_ylabel("true")
+    ax.set_title("Validation confusion (row normalized; counts annotated)")
+    for i in range(cm.shape[0]):
+        for j in range(cm.shape[1]):
+            ax.text(j, i, f"{normalized[i, j]:.2f}\n{cm[i, j]:,}", ha="center",
+                    va="center", fontsize=8,
+                    color="white" if normalized[i, j] > 0.55 else "black")
+    fig.colorbar(image, ax=ax, fraction=0.046, pad=0.04)
+    fig.tight_layout()
+    path = os.path.join(out_dir, f"confusion_val{suffix}.png")
+    fig.savefig(path, dpi=140, bbox_inches="tight"); plt.close(fig)
+    return path
+
+
 def build_review_queue(products, scene_pad, cfg, out_dir):
     rdir = os.path.join(out_dir, "review_queue")
     os.makedirs(rdir, exist_ok=True)
@@ -3911,7 +4703,10 @@ def _masked_block(x, ratio, block):
 
 def pretrain(cfg=None):
     cfg = cfg or CFG
+    cfg.check()
     _maybe_install_mamba()
+    _assert_scan_is_safe(cfg)
+    _seed_everything(cfg.seed)
     print(f"\n=== v{VERSION} SELF-SUPERVISED PRETRAINING (SimMIM-SSM) ===")
     scenes = discover_scenes(cfg.train_dir)
     assert scenes, "pretrain: set cfg.train_dir"
@@ -3920,7 +4715,7 @@ def pretrain(cfg=None):
     mean, var, _ = load_or_compute_stats(scenes, cfg)
     # FIX (v11.1): SSL pretraining scenes are typically UNLABELLED — bypass
     # the label-coverage filter or the generator emits 0 patches.
-    loader, stream = make_loader(scenes, cfg, False, cfg.max_train_patches,
+    loader, stream = make_loader(scenes, cfg, True, cfg.max_train_patches,
                                  require_labels=False)
     model = BlueSentinelV11(cfg, mean, var).to(DEVICE)
     enc_params = [p for n, p in model.named_parameters()
@@ -3934,12 +4729,14 @@ def pretrain(cfg=None):
         stream.set_epoch(ep)
         losses = []; t0 = time.time()
         for batch in loader:
-            x = batch["x"].to(DEVICE).float()
+            x = batch["x"].to(DEVICE, non_blocking=False).float()
             with amp_context(cfg):
-                xm, mask = _masked_block(x, cfg.pretrain_mask_ratio,
+                # Match supervised input normalization and mask to the dataset
+                # mean (zero in normalized space), not raw reflectance zero.
+                xn_all = (x - model.in_mean) / model.in_std
+                xm, mask = _masked_block(xn_all, cfg.pretrain_mask_ratio,
                                          cfg.pretrain_block)
                 B, T = x.shape[:2]
-                f = model.opt_stem  # encoder path only:
                 z = model.fuse(torch.cat([
                     model.opt_stem(xm.reshape(B * T, N_CH,
                                               *x.shape[-2:])[:, 0:11]),
@@ -3954,7 +4751,7 @@ def pretrain(cfg=None):
                     if i < len(model.merges):
                         z = model.merges[i](z)
                 rec = recon(z.mean(1))
-                xn = ((x - model.in_mean) / model.in_std)[:, -1]
+                xn = xn_all[:, -1]
                 # FIX (v11.2): the recon decoder outputs at H/2 (2 of the 3
                 # downsamples are undone). The old target was avg-pooled 4x
                 # then bilinearly UPSAMPLED to H/2 — a doubly blurred target
@@ -3968,7 +4765,9 @@ def pretrain(cfg=None):
                                         mode="bilinear", align_corners=False)
                     m = F.interpolate(m, size=rec.shape[-2:], mode="nearest")
                 m = m > 0.5
-                loss = ((rec - tgt).abs() * m).sum() / (m.sum() * N_CH + 1e-6)
+                # m already has N_CH channels; multiplying the denominator by
+                # N_CH again would make the reconstruction gradient 25x too small.
+                loss = ((rec - tgt).abs() * m).sum() / (m.sum() + 1e-6)
             opt.zero_grad(set_to_none=True)
             loss.backward()
             opt.step()
@@ -3980,7 +4779,7 @@ def pretrain(cfg=None):
                                  "fuse", "stages", "merges", "in_mean",
                                  "in_std")}
     out = os.path.join(WORK_DIR, "pretrain_encoder_v11.pt")
-    torch.save(sd, out)
+    _atomic_torch_save(sd, out)
     print(f"Pretrained encoder saved: {out}\nFine-tune: --pretrain {out}")
     return out
 
@@ -4041,7 +4840,7 @@ def export_change_geojson(products, reference_tif, out_path, cfg, period=""):
         print("  [export] rasterio missing; GeoJSON skipped.")
         return None
     alert = products.get("change_alert")
-    if alert is None or alert.sum() == 0:
+    if alert is None or not np.any(alert == 1):
         print("  [export] no change alerts above threshold.")
         return None
     # FIX (v11.2): guard the reference read (was a hard crash)
@@ -4059,7 +4858,7 @@ def export_change_geojson(products, reference_tif, out_path, cfg, period=""):
                              if cfg.change_conformal_q > 0
                              else cfg.change_threshold},
               "geometry": geom}
-             for geom, _ in shapes(alert, mask=alert > 0, transform=transform)]
+             for geom, _ in shapes(alert, mask=alert == 1, transform=transform)]
     with open(out_path, "w") as f:
         json.dump({"type": "FeatureCollection",
                    "crs": {"type": "name",
@@ -4107,12 +4906,16 @@ def mrv_summary(products, reference_tif, out_dir, cfg):
                      f"{float((products['classes'] == i).sum()) * pa_ha:.2f}",
                      "ha"))
     m = products["mangrove_extent"] > 0
-    for i, n in enumerate(cfg.species_names):
-        rows.append((f"area_species_{i}_{n.replace(' ', '_')}",
-                     f"{float(((products['species_classes'] == i) & m).sum()) * pa_ha:.2f}", "ha"))
-    if m.any():
-        agb = float(products["carbon_mean"][m].sum()) * pa_ha
-        var = float((products["carbon_std"][m] ** 2).sum()) * (pa_ha ** 2)
+    active = set(cfg.active_heads)
+    if "species" in active:
+        for i, n in enumerate(cfg.species_names):
+            rows.append((f"area_species_{i}_{n.replace(' ', '_')}",
+                         f"{float(((products['species_classes'] == i) & m).sum()) * pa_ha:.2f}", "ha"))
+    else:
+        rows.append(("species", "unavailable", "head_disabled"))
+    if m.any() and "carbon" in active:
+        agb = float(np.nansum(products["carbon_mean"][m])) * pa_ha
+        var = float(np.nansum(products["carbon_std"][m] ** 2)) * (pa_ha ** 2)
         std = math.sqrt(max(var, 0.0))
         co2e = agb * cfg.c_fraction * cfg.carbon_to_co2e
         cstd = std * cfg.c_fraction * cfg.carbon_to_co2e
@@ -4120,26 +4923,32 @@ def mrv_summary(products, reference_tif, out_dir, cfg):
                  ("agb_stock_std", f"{std:.1f}", "t"),
                  ("co2e_stock", f"{co2e:.1f}", "tCO2e"),
                  ("co2e_ci95_low", f"{max(co2e - 1.96 * cstd, 0):.1f}", "tCO2e"),
-                 ("co2e_ci95_high", f"{co2e + 1.96 * cstd:.1f}", "tCO2e"),
-                 ("canopy_height_mean",
-                  f"{float(products['canopy_height_m'][m].mean()):.2f}", "m"),
-                 ("hydro_depth_mean",
-                  f"{float(products['hydro_depth_m'][m].mean()):.3f}", "m")]
-    if "change_alert" in products:
+                 ("co2e_ci95_high", f"{co2e + 1.96 * cstd:.1f}", "tCO2e")]
+    else:
+        rows.append(("agb_stock", "unavailable", "head_disabled_or_no_mangrove"))
+    if m.any() and "canopy" in active:
+        rows.append(("canopy_height_mean",
+                     f"{float(np.nanmean(products['canopy_height_m'][m])):.2f}", "m"))
+    if m.any() and "hydro" in active:
+        rows.append(("hydro_depth_mean",
+                     f"{float(np.nanmean(products['hydro_depth_m'][m])):.3f}", "m"))
+    if "change" in active:
         rows.append(("change_alert_area",
-                     f"{float(products['change_alert'].sum()) * pa_ha:.2f}",
+                     f"{float((products['change_alert'] == 1).sum()) * pa_ha:.2f}",
                      "ha"))
-        mch = products["change_alert"] > 0
-        if mch.any():
+        mch = products["change_alert"] == 1
+        if mch.any() and "change_year" in active:
             rows.append(("change_year_median",
-                         f"{float(np.median(products['change_year'][mch])):.2f}",
+                         f"{float(np.nanmedian(products['change_year'][mch])):.2f}",
                          "year"))
-    rows.append(("recovery_area_p50",
-                 f"{float((products['recovery_prob'] > 0.5).sum()) * pa_ha:.2f}",
-                 "ha"))
-    rows.append(("damage_area_p50",
-                 f"{float((products['damage_prob'] > 0.5).sum()) * pa_ha:.2f}",
-                 "ha"))
+    if "recovery" in active:
+        rows.append(("recovery_area_p50",
+                     f"{float((products['recovery_prob'] > 0.5).sum()) * pa_ha:.2f}",
+                     "ha"))
+    if "damage" in active:
+        rows.append(("damage_area_p50",
+                     f"{float((products['damage_prob'] > 0.5).sum()) * pa_ha:.2f}",
+                     "ha"))
     path = os.path.join(out_dir, "mrv_summary.csv")
     with open(path, "w") as f:
         for r in rows:
@@ -4218,23 +5027,23 @@ def export_products(model, cfg, scene_path, ref_tif, out_dir, sar_only=False,
         ("classes.tif", "classes", "uint8", 255, "Land-cover class"),
         ("seg_probs.tif", "seg_probs", "float32", None, "Per-class probability"),
         ("species_classes.tif", "species_classes", "uint8", 255, "Species"),
-        ("carbon_mean.tif", "carbon_mean", "float32", -999, "AGB t/ha"),
-        ("carbon_std.tif", "carbon_std", "float32", -999, "AGB std t/ha"),
-        ("change_prob.tif", "change_prob", "float32", -999, "Change prob"),
+        ("carbon_mean.tif", "carbon_mean", "float32", np.nan, "AGB t/ha"),
+        ("carbon_std.tif", "carbon_std", "float32", np.nan, "AGB std t/ha"),
+        ("change_prob.tif", "change_prob", "float32", np.nan, "Change prob"),
         ("change_alert.tif", "change_alert", "uint8", 255, "Change alert"),
-        ("change_year.tif", "change_year", "float32", -999, "Year of change"),
-        ("recovery_prob.tif", "recovery_prob", "float32", -999, "Recovery"),
-        ("damage_prob.tif", "damage_prob", "float32", -999, "Damage/debris"),
-        ("risk_index.tif", "risk_index", "float32", -999, "Risk 0-100"),
-        ("eco_temperature.tif", "eco_temp", "float32", -999, "LST C"),
-        ("eco_moisture.tif", "eco_moisture", "float32", -999, "Moisture"),
-        ("quality.tif", "quality_prob", "float32", -999, "Pixel usability"),
-        ("hydro_depth_m.tif", "hydro_depth_m", "float32", -999, "Water depth m"),
-        ("hydro_std_m.tif", "hydro_std_m", "float32", -999, "Depth std m"),
-        ("canopy_height_m.tif", "canopy_height_m", "float32", -999,
+        ("change_year.tif", "change_year", "float32", np.nan, "Year of change"),
+        ("recovery_prob.tif", "recovery_prob", "float32", np.nan, "Recovery"),
+        ("damage_prob.tif", "damage_prob", "float32", np.nan, "Damage/debris"),
+        ("risk_index.tif", "risk_index", "float32", np.nan, "Risk 0-100"),
+        ("eco_temperature.tif", "eco_temp", "float32", np.nan, "LST C"),
+        ("eco_moisture.tif", "eco_moisture", "float32", np.nan, "Moisture"),
+        ("quality.tif", "quality_prob", "float32", np.nan, "Pixel usability"),
+        ("hydro_depth_m.tif", "hydro_depth_m", "float32", np.nan, "Water depth m"),
+        ("hydro_std_m.tif", "hydro_std_m", "float32", np.nan, "Depth std m"),
+        ("canopy_height_m.tif", "canopy_height_m", "float32", np.nan,
          "GEDI canopy height m"),
         ("mangrove_extent.tif", "mangrove_extent", "uint8", 255, "Mangrove"),
-        ("seg_epistemic.tif", "seg_epistemic_var", "float32", -999,
+        ("seg_epistemic.tif", "seg_epistemic_var", "float32", np.nan,
          "MC epistemic var"),
     ]
     meta = []
@@ -4289,17 +5098,30 @@ def export_products(model, cfg, scene_path, ref_tif, out_dir, sar_only=False,
 # ==============================================================================
 # 22. EDGE EXPORT (ONNX; TFLite via onnx2tf when available)
 # ==============================================================================
+EDGE_HEAD_FOR_OUTPUT = {
+    "seg": "seg", "species": "species", "change": "change",
+    "change_year": "change_year", "recovery": "recovery", "damage": "damage",
+    "quality": "quality", "boundary": "boundary", "carbon": "carbon",
+    "eco": "eco", "risk": "risk", "hydro_mu": "hydro",
+    "hydro_var": "hydro", "canopy": "canopy",
+}
+
+
 class _OnnxWrapper(nn.Module):
-    def __init__(self, model):
+    def __init__(self, model, active_heads):
         super().__init__()
         self.model = model
+        self.active_heads = set(active_heads) | {"seg", "quality", "boundary"}
 
     def forward(self, x, dates):
         out = self.model(x, dates)
-        return (out["seg"], out["species"], out["change"], out["change_year"],
-                out["recovery"], out["damage"], out["quality"],
-                out["boundary"], out["carbon"], out["eco"], out["risk"],
-                out["hydro_mu"], out["hydro_var"], out["canopy"])
+        values = []
+        for name in EDGE_OUTPUT_NAMES:
+            value = out[name]
+            if EDGE_HEAD_FOR_OUTPUT[name] not in self.active_heads:
+                value = torch.full_like(value, float("nan"))
+            values.append(value)
+        return tuple(values)
 
 
 EDGE_OUTPUT_NAMES = ["seg", "species", "change", "change_year", "recovery",
@@ -4311,13 +5133,14 @@ def export_edge(cfg=None, ckpt=None, out_dir=None):
     cfg = cfg or CFG
     ckpt = ckpt or os.path.join(WORK_DIR, "best_v11.pt")
     out_dir = out_dir or WORK_DIR
+    os.makedirs(out_dir, exist_ok=True)
     print(f"\n=== EDGE EXPORT (ONNX{'' if HAS_MAMBA else ' — fallback scan'}) ===")
     try:
         model, mcfg = load_checkpoint(ckpt)
     except Exception as e:
         print(f"  [edge] cannot load {ckpt}: {e}")
         return None
-    wrapper = _OnnxWrapper(model).to(DEVICE).eval()
+    wrapper = _OnnxWrapper(model, mcfg.active_heads).to(DEVICE).eval()
     ps, T = mcfg.patch_size, mcfg.temporal_steps
     dx = torch.zeros(1, T, N_CH, ps, ps, device=DEVICE)
     dd = torch.zeros(1, T, device=DEVICE)
@@ -4329,6 +5152,15 @@ def export_edge(cfg=None, ckpt=None, out_dir=None):
                           dynamic_axes={"cube": {0: "batch"},
                                         "dates": {0: "batch"}})
         print(f"  saved {opath} ({os.path.getsize(opath) / 1e6:.1f} MB)")
+        unavailable = [name for name in EDGE_OUTPUT_NAMES
+                       if EDGE_HEAD_FOR_OUTPUT[name] not in wrapper.active_heads]
+        manifest = {"version": VERSION, "outputs": EDGE_OUTPUT_NAMES,
+                    "active_heads": list(mcfg.active_heads),
+                    "unavailable_outputs": unavailable,
+                    "unavailable_fill": "NaN",
+                    "note": "Disabled heads are NaN; never interpret them as predictions."}
+        with open(os.path.join(out_dir, "edge_manifest.json"), "w") as f:
+            json.dump(manifest, f, indent=2)
     except Exception as e:
         print(f"  [onnx] export failed: {str(e)[:300]}")
         print("  Hint: the pure-torch scan uses Python loops; export with a "
@@ -4374,7 +5206,7 @@ def _write_dummy_scene(root, name, cfg, T, H=96, W=96, seed=0, full=True):
             keys.update({
                 "gedi": gedi,
                 "depth": rng.uniform(0, 2000, (H, W)).astype(np.float32),
-                "label": rng.choice([0, 1, 2, 3, 4, 255], (H, W)).astype(np.int64),
+                "label": rng.choice([0, 1, 2, 3, 4, 5, 255], (H, W)).astype(np.int64),
                 "species": rng.choice([0, 1, 2, 255], (H, W)).astype(np.int64),
                 "change": rng.choice([0, 0, 0, 1, 255], (H, W)).astype(np.int64),
                 "recovery": rng.choice([0, 0, 1, 255], (H, W)).astype(np.int64),
@@ -4407,13 +5239,13 @@ def _write_dummy_cube(root, name, cfg, T, H=96, W=96, seed=7):
     return p
 
 
-def smoke_test():
+def smoke_test(mirror=False):
     print(f"\n=== SMOKE TEST v{VERSION} ===")
     cfg = Config(patch_size=64, temporal_steps=3, dim=24, depths=(1, 1, 1, 1),
                  d_state=8, batch_size=2, epochs=3, phase1_end=1,
                  phase2_end=2, max_train_patches=8, max_val_patches=4,
                  min_valid_frac=0.1, max_cloud_frac=0.95, ssm_chunk=64,
-                 infer_tta=True, amp=False, gradcam_tiles=2,
+                 infer_tta=True, amp=False, mirror_gpus=bool(mirror),
                  review_queue_max=4, review_tile=64, pretrain_epochs=1,
                  pretrain_block=16, mc_samples=2, task_weighting="learned")
     cfg.check()
@@ -4480,8 +5312,11 @@ def smoke_test():
         phase = phase_for_epoch(ep, cfg)
         core.set_phase(phase)
         stream.set_epoch(ep)
-        tr = run_epoch(model, train_loader, cfg, phase, tlv, opt, None, ema)
+        tr = run_epoch_accum(model, train_loader, cfg, phase, tlv, opt, None,
+                             ema, np.ones(cfg.num_classes, np.float32),
+                             grad_accum=2)
         assert np.isfinite(tr["loss"]), "non-finite loss"
+        assert tr["optimizer_steps"] > 0
         frozen = not next(core.hydro_head.parameters()).requires_grad
         assert frozen == (phase == 1), "curriculum freeze broken"
         print(f"      phase {phase}: loss={tr['loss']:.4f} miou={tr['miou']:.3f}"
@@ -4493,12 +5328,12 @@ def smoke_test():
 
     # -- checkpoint round trip with embedded calibration --
     ckpt = os.path.join(WORK_DIR, "smoke_v11.pt")
-    torch.save({"model": core.state_dict(), "ema": ema.shadow,
-                "norm_mean": mean, "norm_var": var,
-                "alpha": np.ones(cfg.num_classes, np.float32),
-                "cfg": asdict(cfg), "epoch": 3, "val_miou": va["miou"],
-                "version": VERSION, "dataset_fingerprint": "smoke",
-                "seg_temperature": 1.0, "change_conformal_q": 0.0}, ckpt)
+    _atomic_torch_save({"model": core.state_dict(), "ema": ema.shadow,
+                        "norm_mean": mean, "norm_var": var,
+                        "alpha": np.ones(cfg.num_classes, np.float32),
+                        "cfg": asdict(cfg), "epoch": 3, "val_miou": va["miou"],
+                        "version": VERSION, "dataset_fingerprint": "smoke",
+                        "seg_temperature": 1.0, "change_conformal_q": 0.0}, ckpt)
     m2, cfg2 = load_checkpoint(ckpt)
     print("  [5/9] checkpoint save/load OK")
 
@@ -4545,12 +5380,20 @@ def smoke_test():
                     "recovery": o(1, ps, ps), "damage": o(1, ps, ps)}
 
     cfg_mc = Config(patch_size=64, temporal_steps=cfg.temporal_steps,
-                    mc_samples=2, infer_tta=False, infer_overlap=0.0)
+                    mc_samples=2, infer_tta=False, infer_overlap=0.0,
+                    active_heads=("seg", "quality", "boundary", "hydro",
+                                  "change_year"))
     res_mc = predict_scene(_MockConst(), sc_fold, cfg_mc, batch_size=1)
     assert np.allclose(res_mc["hydro_depth_m"], 1.0, atol=1e-4), \
         "MC averaging broken: products scaled by mc_samples"
     assert res_mc["seg_epistemic_var"].max() < 1e-6, \
         "epistemic variance nonzero for a constant model"
+    assert np.all(res_mc["species_classes"] == 255)
+    assert np.all(res_mc["change_alert"] == 255)
+    assert np.isnan(res_mc["change_prob"]).all()
+    assert np.allclose(res_mc["change_year"], 2040.5)  # independent active head
+    assert np.isnan(res_mc["risk_index"]).all()
+    assert np.isnan(res_mc["carbon_mean"]).all()
     print("  [7b/9] MC-dropout averaging invariance OK "
           "(constant model -> exact mean, zero epistemic var)")
 
@@ -4622,6 +5465,15 @@ def prepare_kaggle_data(cfg, work_root=None, input_root=None):
     """
     if input_root is None and not ON_KAGGLE:
         return cfg
+
+    # v11.8.1: early exit when train/val already resolved with scenes
+    # (explicit --train-dir/--val-dir or BS11_SKIP_PREP=1)
+    if os.environ.get("BS11_SKIP_PREP") == "1" or all(
+            os.path.isdir(d) and discover_scenes(d)
+            for d in (cfg.train_dir, cfg.val_dir)):
+        print("[data] train/val already resolved -> skipping ZIP scan")
+        return cfg
+
     work_root = work_root or WORK_DIR
     if input_root is None:
         base = os.path.dirname(cfg.train_dir.rstrip("/"))
@@ -4672,16 +5524,102 @@ def prepare_kaggle_data(cfg, work_root=None, input_root=None):
         for z, key in todo:
             try:
                 with zipfile.ZipFile(z) as zf:
-                    zf.extractall(data_root)     # zipfile sanitizes members
+                    need = sum(i.file_size for i in zf.infolist())
+                    free = shutil.disk_usage(work_root).free
+                    if need > free * 0.9:
+                        raise OSError(f"needs {need/1e9:.1f} GB, "
+                                      f"{free/1e9:.1f} GB free")
+                    zf.extractall(data_root)
                 with open(marker, "a") as fh:
                     fh.write(key + "\n")
                 print(f"  [data] extracted {os.path.basename(z)}")
             except Exception as e:
-                print(f"  [data] FAILED {os.path.basename(z)}: "
-                      f"{str(e)[:120]}")
+                print(f"  [data] FAILED {os.path.basename(z)}: {str(e)[:120]}")
+                raise
     elif zips:
         print(f"[data] {len(zips)} ZIP archive(s) already extracted "
               f"(marker: {marker}); delete it to force re-extraction.")
+
+    # ---- v11.8.3: detect flat AOI structure and auto-create train/val/test symlinks ----
+    # This handles datasets uploaded as flat AOI folders (e.g. /kaggle/input/datasets/user/ds/mangrove-v11/)
+    # where each AOI folder contains scene subdirectories with step_*.npz files.
+    # ALSO handles the case where each top-level folder IS a scene (AOI = scene, temporal steps directly inside).
+    def _is_aoi_root(path):
+        """Return True if path contains subdirectories that have .npz files (scene folders)."""
+        if not os.path.isdir(path):
+            return False
+        for entry in os.listdir(path):
+            entry_path = os.path.join(path, entry)
+            if os.path.isdir(entry_path):
+                # Check if this subdirectory contains .npz files directly (AOI = scene)
+                if glob.glob(os.path.join(entry_path, "*.npz")):
+                    return True
+                # Check if this subdirectory (AOI) contains scene subdirectories with .npz files
+                for subentry in os.listdir(entry_path):
+                    subentry_path = os.path.join(entry_path, subentry)
+                    if os.path.isdir(subentry_path) and glob.glob(os.path.join(subentry_path, "*.npz")):
+                        return True
+        return False
+
+    def _find_scene_dirs(aoi_path):
+        """Return list of (scene_name, scene_path) for directories containing .npz files."""
+        scenes = []
+        for entry in sorted(os.listdir(aoi_path)):
+            entry_path = os.path.join(aoi_path, entry)
+            if os.path.isdir(entry_path) and glob.glob(os.path.join(entry_path, "*.npz")):
+                scenes.append((entry, entry_path))
+        return scenes
+
+    # Look for flat AOI structure under input_root (and common Kaggle dataset paths)
+    aoi_root = None
+    search_paths = [input_root]
+    # Also check common Kaggle dataset upload paths
+    if "/kaggle/input/datasets" in input_root or input_root == "/kaggle/input":
+        for dp, dn, _ in os.walk(input_root):
+            for d in dn:
+                candidate = os.path.join(dp, d)
+                if os.path.basename(candidate) == "mangrove-v11" and _is_aoi_root(candidate):
+                    aoi_root = candidate
+                    break
+            if aoi_root:
+                break
+    if not aoi_root and _is_aoi_root(input_root):
+        aoi_root = input_root
+
+    if aoi_root:
+        print(f"  [data] flat AOI structure detected at: {aoi_root}")
+        os.makedirs(data_root, exist_ok=True)
+        aois = sorted(d for d in os.listdir(aoi_root) if os.path.isdir(os.path.join(aoi_root, d)))
+        if len(aois) >= 3:  # need at least train+val+test
+            # alphabetical 5/2/1 split (whole AOIs per split = no spatial leakage)
+            splits = {"train": aois[:5], "val": aois[5:7], "test": aois[7:]}
+            for name, group in splits.items():
+                split_dir = os.path.join(data_root, name)
+                os.makedirs(split_dir, exist_ok=True)
+                for aoi in group:
+                    aoi_path = os.path.join(aoi_root, aoi)
+                    # Find all scene directories in this AOI
+                    scenes = _find_scene_dirs(aoi_path)
+                    if not scenes:
+                        # Fallback: the AOI folder itself IS the scene (temporal steps directly inside)
+                        if glob.glob(os.path.join(aoi_path, "*.npz")):
+                            scenes = [(aoi, aoi_path)]
+                    for scene_name, scene_path in scenes:
+                        # Prefix with AOI name to avoid conflicts across AOIs
+                        link_name = f"{aoi}__{scene_name}" if scene_name != aoi else aoi
+                        dst = os.path.join(split_dir, link_name)
+                        if not os.path.exists(dst):
+                            os.symlink(scene_path, dst)
+            total_scenes = sum(
+                len(_find_scene_dirs(os.path.join(aoi_root, a))) or 
+                (1 if glob.glob(os.path.join(aoi_root, a, "*.npz")) else 0)
+                for a in aois
+            )
+            print(f"  [data] created symlinks: train={splits['train']}, val={splits['val']}, test={splits['test']} ({total_scenes} scenes total)")
+            # Update config to point to the new symlink directories
+            cfg.train_dir = os.path.join(data_root, "train/")
+            cfg.val_dir = os.path.join(data_root, "val/")
+            cfg.test_dir = os.path.join(data_root, "test/")
 
     # ---- resolve split dirs (existing/explicit config wins) ----
     search_roots = [data_root, input_root]
@@ -4943,8 +5881,8 @@ def main(argv=None):
         "train --batch-size 2" -> ["train", "--batch-size", "2"]
         ["train", "--resume"]
         None               -> sys.argv (script mode)
-    Unknown args are ignored (the notebook kernel's '-f <kernel.json>' can't
-    break it).
+    Notebook-kernel arguments are ignored; unknown user arguments fail loudly
+    instead of silently running an unintended configuration.
     """
     if isinstance(argv, str):
         # FIX (v11.4.2): a string with flags ("train --batch-size 2") used
@@ -4959,9 +5897,9 @@ def main(argv=None):
             return
         argv = sys.argv[1:]
     ap = argparse.ArgumentParser(description=f"Blue Sentinel v{VERSION}")
-    ap.add_argument("mode", choices=["smoke", "build", "pretrain", "train",
-                                     "eval", "export", "export-edge",
-                                     "smooth"],
+    ap.add_argument("mode", choices=["smoke", "benchmark", "build", "pretrain",
+                                     "train", "migrate-change-year", "eval",
+                                     "export", "export-edge", "smooth"],
                     nargs="?", default="smoke")
     ap.add_argument("scene", nargs="?",
                     help="scene folder/cube NPZ (export) / prob dir (smooth)")
@@ -4978,13 +5916,23 @@ def main(argv=None):
                     help="build mode: AOIs per split, train,val,test "
                     "(alphabetical order)")
     ap.add_argument("--batch-size", type=int); ap.add_argument("--epochs", type=int)
+    ap.add_argument("--patch-size", type=int)
+    ap.add_argument("--temporal-steps", type=int)
+    ap.add_argument("--max-train-patches", type=int)
+    ap.add_argument("--max-val-patches", type=int)
+    ap.add_argument("--phase1-end", type=int); ap.add_argument("--phase2-end", type=int)
+    ap.add_argument("--early-stop-min-epoch", type=int)
+    ap.add_argument("--early-stop-patience", type=int)
+    ap.add_argument("--allow-slow-scan", action="store_true",
+                    help="explicitly permit the memory-heavy pure-torch scan")
     ap.add_argument("--workers", type=int)
+    ap.add_argument("--benchmark-batches", type=int, default=20)
     ap.add_argument("--resume", action="store_true",
                     help="resume training from last_v11.pt")
     ap.add_argument("--no-tta", action="store_true")
     ap.add_argument("--mirror", action="store_true",
-                    help="force DataParallel mirror mode across GPUs "
-                         "(default: ON when >1 GPU is visible)")
+                    help="EXPERIMENTAL: opt into DataParallel (off by default "
+                         "because of the observed Kaggle host-RAM growth)")
     ap.add_argument("--no-mirror", action="store_true",
                     help="run on a single GPU even when several are visible "
                          "(isolates DataParallel issues)")
@@ -4994,18 +5942,29 @@ def main(argv=None):
     ap.add_argument("--gradcam", action="store_true")
     ap.add_argument("--no-review", action="store_true")
     args, unknown = ap.parse_known_args(argv)
+    kernel_noise = {"-f", "--ip", "--stdin", "--control", "--hb"}
+    unexpected = [x for x in unknown if x not in kernel_noise
+                  and not str(x).endswith("kernel.json")]
+    if unexpected:
+        raise ValueError(f"unrecognized Blue Sentinel arguments: {unexpected}")
     if unknown:
-        print(f"[cli] ignoring unknown args: {unknown}")
+        print(f"[cli] ignored notebook-kernel arguments: {unknown}")
 
     if args.mode == "smoke":
-        smoke_test()
+        smoke_test(mirror=args.mirror and not args.no_mirror)
         return
 
     cfg = Config.load(args.config) if args.config else Config()
     for a, k in (("train_dir", "train_dir"), ("val_dir", "val_dir"),
                  ("test_dir", "test_dir"), ("batch_size", "batch_size"),
                  ("epochs", "epochs"), ("workers", "num_workers"),
-                 ("grad_accum", "grad_accum")):
+                 ("grad_accum", "grad_accum"), ("patch_size", "patch_size"),
+                 ("temporal_steps", "temporal_steps"),
+                 ("max_train_patches", "max_train_patches"),
+                 ("max_val_patches", "max_val_patches"),
+                 ("phase1_end", "phase1_end"), ("phase2_end", "phase2_end"),
+                 ("early_stop_min_epoch", "early_stop_min_epoch"),
+                 ("early_stop_patience", "early_stop_patience")):
         v = getattr(args, a)
         if v is not None:
             setattr(cfg, k, v)
@@ -5015,6 +5974,8 @@ def main(argv=None):
         cfg.pretrain_weights = args.pretrain_w
     if args.no_tta:
         cfg.infer_tta = False
+    if args.allow_slow_scan:
+        cfg.allow_slow_scan = True
     if args.no_mirror:
         cfg.mirror_gpus = False
         print("[gpu] --no-mirror: running on cuda:0 only")
@@ -5022,81 +5983,61 @@ def main(argv=None):
         cfg.mirror_gpus = True
     if args.grad_accum is not None:
         cfg.grad_accum = args.grad_accum
-    # v11.5.9: workers are BACK. They were disabled in v11.5.5 when the
-    # leak suspect was the worker->main IPC path — but the v11.5.6 pinned
-    # staging buffer intercepts every batch into FIXED pages before any
-    # H2D copy, so fresh-page pinning (the actual leak) can no longer
-    # happen regardless of where batches come from. With workers=0 the
-    # inline loader dominated wall time (~26 s/micro-batch: chunked scenes
-    # re-decompress per chunk on the critical path) — 2 loader workers
-    # overlap that with GPU compute again. --workers overrides.
+    # Two workers overlap NPZ decompression with GPU compute. Prefetch is
+    # bounded, workers are recreated each epoch, and v11.7 uses synchronous
+    # single-GPU H2D copies rather than the suspected pinned/DP allocator path.
     if ON_KAGGLE and args.workers is None and cfg.num_workers == 0 \
             and (multiprocessing.cpu_count() or 1) >= 4:
         cfg.num_workers = 2
-        print(f"  [data] num_workers=2 (auto on Kaggle; safe with the "
-              f"v11.5.6 pinned staging; --workers to change)")
+        print("  [data] num_workers=2, prefetch=2/worker, synchronous H2D; "
+              "--workers 0 provides a low-memory diagnostic fallback")
 
     # Kaggle datasets uploaded as ZIP archives are extracted and the
     # train/val/test dirs auto-located before build/training/eval/pretrain.
-    if args.mode in ("build", "pretrain", "train", "eval"):
+    if args.mode in ("build", "pretrain", "train", "benchmark",
+                     "migrate-change-year", "eval"):
         cfg = prepare_kaggle_data(cfg)
 
-    # FIX (v11.4.7, restored from v11.4.2 with per-GPU autocast fixed):
-    # DataParallel (mirror) engages when >1 CUDA GPU is visible. The default
-    # batch is VRAM-aware: 1 sample/GPU on 16 GB cards (2x T4 -> batch 2),
-    # 2 samples/GPU on >=32 GB cards. --batch-size overrides. An epoch OOM
-    # auto-halves the batch, then drops mirror, then halves grad_accum.
     if DEVICE.type == "cuda" and cfg.mirror_gpus and N_GPUS > 1:
-        if args.batch_size is None:
-            _total_gb = torch.cuda.get_device_properties(0).total_memory \
-                / (1 << 30)
-            if _total_gb >= 24:
-                cfg.batch_size = 2 * N_GPUS     # 2 samples/GPU fits comfortably
-            else:
-                # v11.6.1 (agreed plan): 16 GB cards run SINGLE-GPU batch=2
-                # (accum 2 -> effective batch 4, unchanged science). The
-                # scan kernel has spare lane capacity, so 2 samples cost
-                # ~the same kernel time as 1 -> ~1.8x faster epochs than
-                # batch=1. DataParallel stays OFF: batch=2 through DP's
-                # two-replica path is the confirmed host-RAM leak config,
-                # and 2 samples/GPU under DP OOM'd twice. The OOM ladder
-                # (batch -> 1, accum halves) remains the safety net.
-                cfg.batch_size = 2
-                cfg.grad_accum = 2
-                cfg.mirror_gpus = False
         if cfg.batch_size < N_GPUS:
-            # v11.5.7/8: DP with batch < GPU count is pure overhead.
+            print("  [gpu] mirror requested with batch < GPU count; using one GPU")
             cfg.mirror_gpus = False
-
-    if DEVICE.type == "cuda" and cfg.mirror_gpus and N_GPUS > 1 \
-            and cfg.batch_size >= N_GPUS:
-        print(f"[gpu] mirror: {N_GPUS}x {torch.cuda.get_device_name(0)} -> "
-              f"batch_size={cfg.batch_size} "
-              f"({cfg.batch_size // N_GPUS}/GPU); grad_accum={cfg.grad_accum} "
-              f"(effective batch={cfg.batch_size * cfg.grad_accum}); "
-              f"--batch-size / --no-mirror to override")
+        else:
+            print(f"  [gpu] EXPERIMENTAL DataParallel: {N_GPUS} GPUs, "
+                  f"batch={cfg.batch_size}, accum={cfg.grad_accum}. "
+                  "Single-GPU remains the supported Kaggle path.")
+    if DEVICE.type == "cuda":
+        print(f"[gpu] {'mirror' if cfg.mirror_gpus else 'single GPU'}: "
+              f"{torch.cuda.get_device_name(0)} | batch={cfg.batch_size} "
+              f"accum={cfg.grad_accum} "
+              f"(effective batch={cfg.batch_size * cfg.grad_accum})")
     else:
-        print(f"[gpu] single GPU: "
-              f"{torch.cuda.get_device_name(0) if DEVICE.type == 'cuda' else 'CPU'}"
-              + (f" | batch={cfg.batch_size} grad_accum={cfg.grad_accum} "
-                 f"(effective batch={cfg.batch_size * cfg.grad_accum}) "
-                 f"| DP off (leak-free path; --mirror to experiment)"
-                 if DEVICE.type == "cuda" and N_GPUS > 1 else ""))
+        print("[device] CPU diagnostic mode; full training is intentionally slow")
 
     if args.mode == "build":
         build_dataset(cfg, input_root=args.raw_dir,
                       out_root=args.out or None, split=args.split)
     elif args.mode == "pretrain":
         pretrain(cfg)
+    elif args.mode == "migrate-change-year":
+        scenes = []
+        for directory in (cfg.train_dir, cfg.val_dir, cfg.test_dir):
+            scenes.extend(discover_scenes(directory))
+        if not scenes:
+            raise RuntimeError("migrate-change-year: no folder scenes found")
+        migrate_worldcover_change_year(scenes)
     elif args.mode == "train":
         train(cfg)
+    elif args.mode == "benchmark":
+        benchmark(cfg, micro_batches=args.benchmark_batches)
     elif args.mode == "eval":
         if not os.path.exists(args.ckpt):
             print(f"[eval] checkpoint not found: {args.ckpt}\n"
                   f"       Train first (main(\"train\")) or pass "
                   f"--ckpt <path/to/best_v11.pt>")
             return
-        model, mcfg = load_checkpoint(args.ckpt)
+        model, mcfg = load_checkpoint(
+            args.ckpt, mirror=args.mirror and not args.no_mirror)
         scenes = discover_scenes(cfg.test_dir)
         assert scenes, "eval: set --test-dir"
         evaluate(model, mcfg, scenes, split="test")
@@ -5109,7 +6050,8 @@ def main(argv=None):
                   f"        Train first (main(\"train\")) or pass "
                   f"--ckpt <path/to/best_v11.pt>")
             return
-        model, mcfg = load_checkpoint(args.ckpt)
+        model, mcfg = load_checkpoint(
+            args.ckpt, mirror=args.mirror and not args.no_mirror)
         export_products(model, mcfg, args.scene, args.ref, args.out,
                         sar_only=args.sar_only,
                         optical_only=args.optical_only,

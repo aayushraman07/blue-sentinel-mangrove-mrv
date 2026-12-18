@@ -29,7 +29,7 @@ This script has two parts:
       rasterio -> per-date step NPZs in exactly the v11 folder schema:
         scene_x/step_2019.npz : s2 (H,W,10) refl 0..1.5 | scl | s1 (H,W,2) dB |
           s1_std | lband HH,HV dB | precip mm | inundation | aux (H,W,6) | date
-        LAST step additionally: label (0-4,255 ignore) | change | recovery |
+        LAST step additionally: label (0-5,255 ignore) | change | recovery |
           change_year (-999) | gedi (NaN) | carbon (-999) | eco (H,W,2)
 
   Then zip and upload as a Kaggle dataset so it lands at /kaggle/input/...,
@@ -53,14 +53,16 @@ AOIS = [  # name, lon, lat, half-size (deg). ~0.1 deg ~= 11 km ~= 1100 px @10m
     ("irrawaddy_mm",    95.20, 15.90, 0.10),
     ("mekong_vn",      106.60, 10.40, 0.08),
     ("gulf_guayaquil", -80.60, -2.50, 0.08),
-    ("rufiji_tz",       38.90, -7.90, 0.08),
+    # Delta mangroves are documented around 39.07-39.45 E, 7.7-8.25 S;
+    # the former 38.90 E center sampled inland savanna/reservoirs instead.
+    ("rufiji_tz",       39.30, -8.00, 0.08),
     ("zambezi_mz",      36.30, -18.80, 0.10),
     ("borneo_kalimantan", 116.40, -2.90, 0.10),
     ("papua_id",       138.50, -5.60, 0.12),
 ]
 YEARS = [2019, 2020, 2021, 2022, 2023]   # T=5 matches cfg.temporal_steps
 SCALE = 10
-DRIVE_FOLDER = "blue_sentinel_v11_raw"
+DRIVE_FOLDER = "~/S.A.F.E./"
 
 # band order in the exported per-year TIFF (Part B depends on this!)
 STEP_BANDS = (["B2", "B3", "B4", "B5", "B6", "B7", "B8", "B8A", "B11", "B12",
@@ -173,6 +175,11 @@ def gee_export_all(aois=AOIS, years=YEARS, project=None):
                 region=region, scale=SCALE, crs=epsg, maxPixels=1e13))
 
         # --- static / aux ---
+        # Trends cover the full historical sequence. This dataset therefore
+        # trains historical mapping/distillation, not causal forecasting from
+        # the first timestamp. Several targets are deterministic pseudo-labels
+        # derived from input layers; validation is pseudo-label agreement, not
+        # independent field accuracy (see README limitations).
         elev = ee.Image("NASA/NASADEM_HGT/001").select("elevation")
         slope = ee.Terrain.slope(elev).rename("slope")
         elev = elev.rename("elev")
@@ -203,17 +210,23 @@ def gee_export_all(aois=AOIS, years=YEARS, project=None):
         s1_trend = trend("s1", s1_an)
 
         # --- labels (WorldCover 2020 / 2021, class 95 = mangroves) ----------
-        wc20 = ee.Image("ESA/WorldCover/v100").select("Map")
-        wc21 = ee.Image("ESA/WorldCover/v200").select("Map")
+        # These catalog assets are single-image ImageCollections, not Image assets.
+        wc20 = ee.ImageCollection("ESA/WorldCover/v100").first().select("Map")
+        wc21 = ee.ImageCollection("ESA/WorldCover/v200").first().select("Map")
         mang21 = wc21.eq(95)
         ndvi_last = yearly_s2[years[-1]].normalizedDifference(["B8", "B4"])
         occ = ee.Image("JRC/GSW1_4/GlobalSurfaceWater").select("occurrence")
 
-        label = (ee.Image(0)                                   # 0 bare/agri
-                 .where(occ.gte(50), 1)                        # 1 tidal water
-                 .where(occ.gte(90), 2)                        # 2 perm flood
-                 .where(mang21.And(ndvi_last.lte(0.45)), 3)    # 3 degraded
-                 .where(mang21.And(ndvi_last.gt(0.45)), 4))    # 4 dense
+        # 5 = other WorldCover tree cover. Without this class, ordinary forest
+        # is forced into class 0 and receives supervision that contradicts its
+        # spectrum. Mangrove rules are applied last and therefore take priority.
+        other_trees = wc21.eq(10).And(mang21.Not())
+        label = (ee.Image(0)                                   # 0 bare/built/agri
+                 .where(occ.gte(50), 1)                        # 1 tidal/seasonal water
+                 .where(occ.gte(90), 2)                        # 2 permanent water
+                 .where(other_trees, 5)                        # 5 other tree cover
+                 .where(mang21.And(ndvi_last.lte(0.45)), 3)    # 3 degraded mangrove
+                 .where(mang21.And(ndvi_last.gt(0.45)), 4))    # 4 dense mangrove
         # 255 = ignore where the last-year composite has no valid obs
         valid = yearly_s2[years[-1]].select("B4").mask()
         label = label.updateMask(valid).unmask(255).rename("label").toInt16()
@@ -224,8 +237,11 @@ def gee_export_all(aois=AOIS, years=YEARS, project=None):
                  .unmask(255).rename("change").toInt16()
         recovery = ee.Image(0).where(gain, 1).updateMask(valid) \
                    .unmask(255).rename("recovery").toInt16()
+        # WorldCover loss is observed between the 2020 and 2021 maps. Do not
+        # label it as the final input year: 2021 is the defensible transition
+        # year, while later inputs provide historical post-change context.
         change_year = (ee.Image.constant(-999.0)
-                       .where(loss, float(years[-1]))
+                       .where(loss, 2021.0)
                        .updateMask(valid).unmask(-999.0)
                        .rename("change_year").toFloat())
 
@@ -238,9 +254,12 @@ def gee_export_all(aois=AOIS, years=YEARS, project=None):
         # --- carbon pseudo-GT (PLACEHOLDER allometry; see README note) ------
         # Replace with a calibrated mangrove biomass layer if you can
         # (e.g. Simard et al. 2019 AGB raster). Kept conservative + capped.
-        agb = gedi.multiply(6.0).clamp(0, 250)
-        carbon = agb.where(mang21.And(gedi.gt(0)), agb) \
-                    .where(mang21.Not().Or(gedi.lte(0)), -999.0) \
+        # Masked GEDI conditions remain masked, so the old -999 branch was
+        # never reached in many pixels. Fill only for carbon's valid-mask test;
+        # the original GEDI band remains masked for canopy (0 -> NaN in Part B).
+        gedi_filled = gedi.unmask(0)
+        agb = gedi_filled.multiply(6.0).clamp(0, 250)
+        carbon = agb.where(mang21.Not().Or(gedi_filled.lte(0)), -999.0) \
                     .rename("carbon").toFloat()
 
         # --- eco: [LST degC (last year), NDMI (last year)] ------------------

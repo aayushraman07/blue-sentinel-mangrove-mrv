@@ -1,4 +1,4 @@
-# run artifacts (checkpoints are ~200 MB each; regenerate by training)
+# run artifacts (full resume checkpoints are ~350-450 MB; regenerate by training)
 output_v11/
 __pycache__/
 *.pyc
