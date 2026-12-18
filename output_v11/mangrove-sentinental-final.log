@@ -1,0 +1,290 @@
+[{"stream_name":"stderr","time":8.183282105,"data":"0.00s - Debugger warning: It seems that frozen modules are being used, which may\n"}
+,{"stream_name":"stderr","time":8.183339279,"data":"0.00s - make the debugger miss breakpoints. Please pass -Xfrozen_modules=off\n"}
+,{"stream_name":"stderr","time":8.183347595,"data":"0.00s - to python to disable frozen modules.\n"}
+,{"stream_name":"stderr","time":8.183352364,"data":"0.00s - Note: Debugging will proceed. Set PYDEVD_DISABLE_FILE_VALIDATION=1 to disable this validation.\n"}
+,{"stream_name":"stderr","time":8.780094326,"data":"0.00s - Debugger warning: It seems that frozen modules are being used, which may\n"}
+,{"stream_name":"stderr","time":8.780145831,"data":"0.00s - make the debugger miss breakpoints. Please pass -Xfrozen_modules=off\n"}
+,{"stream_name":"stderr","time":8.780152315,"data":"0.00s - to python to disable frozen modules.\n"}
+,{"stream_name":"stderr","time":8.780156431,"data":"0.00s - Note: Debugging will proceed. Set PYDEVD_DISABLE_FILE_VALIDATION=1 to disable this validation.\n"}
+,{"stream_name":"stdout","time":11.291247214,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/borneo_kalimantan/step_2019.npz\n"}
+,{"stream_name":"stdout","time":11.291284012,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/borneo_kalimantan/step_2020.npz\n"}
+,{"stream_name":"stdout","time":11.291289374,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/borneo_kalimantan/step_2021.npz\n"}
+,{"stream_name":"stdout","time":11.291293,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/borneo_kalimantan/step_2022.npz\n"}
+,{"stream_name":"stdout","time":11.291297114,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/borneo_kalimantan/step_2023.npz\n"}
+,{"stream_name":"stdout","time":11.29130136,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/gulf_guayaquil/step_2019.npz\n"}
+,{"stream_name":"stdout","time":11.291305045,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/gulf_guayaquil/step_2020.npz\n"}
+,{"stream_name":"stdout","time":11.291308786,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/gulf_guayaquil/step_2021.npz\n"}
+,{"stream_name":"stdout","time":11.29131287,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/gulf_guayaquil/step_2022.npz\n"}
+,{"stream_name":"stdout","time":11.291316518,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/gulf_guayaquil/step_2023.npz\n"}
+,{"stream_name":"stdout","time":11.291320204,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/irrawaddy_mm/step_2019.npz\n"}
+,{"stream_name":"stdout","time":11.291323721,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/irrawaddy_mm/step_2020.npz\n"}
+,{"stream_name":"stdout","time":11.291327116,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/irrawaddy_mm/step_2021.npz\n"}
+,{"stream_name":"stdout","time":11.29133059,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/irrawaddy_mm/step_2022.npz\n"}
+,{"stream_name":"stdout","time":11.291334103,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/irrawaddy_mm/step_2023.npz\n"}
+,{"stream_name":"stdout","time":11.291339374,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/mekong_vn/step_2019.npz\n"}
+,{"stream_name":"stdout","time":11.291342708,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/mekong_vn/step_2020.npz\n"}
+,{"stream_name":"stdout","time":11.291347959,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/mekong_vn/step_2021.npz\n"}
+,{"stream_name":"stdout","time":11.291351346999999,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/mekong_vn/step_2022.npz\n"}
+,{"stream_name":"stdout","time":11.291364337,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/mekong_vn/step_2023.npz\n"}
+,{"stream_name":"stdout","time":11.291368807,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/papua_id/step_2019.npz\n"}
+,{"stream_name":"stdout","time":11.291372987,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/papua_id/step_2020.npz\n"}
+,{"stream_name":"stdout","time":11.291376814,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/papua_id/step_2021.npz\n"}
+,{"stream_name":"stdout","time":11.291380265,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/papua_id/step_2022.npz\n"}
+,{"stream_name":"stdout","time":11.291384769,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/papua_id/step_2023.npz\n"}
+,{"stream_name":"stdout","time":11.291388189,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/rufiji_tz/step_2019.npz\n"}
+,{"stream_name":"stdout","time":11.291391646,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/rufiji_tz/step_2020.npz\n"}
+,{"stream_name":"stdout","time":11.291395647,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/rufiji_tz/step_2021.npz\n"}
+,{"stream_name":"stdout","time":11.291399514,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/rufiji_tz/step_2022.npz\n"}
+,{"stream_name":"stdout","time":11.291403012,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/rufiji_tz/step_2023.npz\n"}
+,{"stream_name":"stdout","time":11.291406798,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/sundarbans_bd/step_2019.npz\n"}
+,{"stream_name":"stdout","time":11.291410725,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/sundarbans_bd/step_2020.npz\n"}
+,{"stream_name":"stdout","time":11.291414129,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/sundarbans_bd/step_2021.npz\n"}
+,{"stream_name":"stdout","time":11.291417657,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/sundarbans_bd/step_2022.npz\n"}
+,{"stream_name":"stdout","time":11.291421091,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/sundarbans_bd/step_2023.npz\n"}
+,{"stream_name":"stdout","time":11.291424524,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/zambezi_mz/step_2019.npz\n"}
+,{"stream_name":"stdout","time":11.291427932,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/zambezi_mz/step_2020.npz\n"}
+,{"stream_name":"stdout","time":11.291431617,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/zambezi_mz/step_2021.npz\n"}
+,{"stream_name":"stdout","time":11.291434998,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/zambezi_mz/step_2022.npz\n"}
+,{"stream_name":"stdout","time":11.291438467,"data":"/kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11/zambezi_mz/step_2023.npz\n"}
+,{"stream_name":"stdout","time":46.911769723,"data":"\n"}
+,{"stream_name":"stdout","time":46.911831797,"data":"=== /kaggle/input ===\n"}
+,{"stream_name":"stdout","time":46.911838932,"data":"  datasets/  (subdirs=1, npz_here=0, npz_in_sub=0)\n"}
+,{"stream_name":"stdout","time":46.911843835,"data":"    aayushraman07/ -\u003e 0 npz\n"}
+,{"stream_name":"stdout","time":46.911849032,"data":"\n"}
+,{"stream_name":"stdout","time":46.911852945,"data":"=== /kaggle/input/mangrove-v11 === NOT FOUND\n"}
+,{"stream_name":"stdout","time":46.911856847,"data":"\n"}
+,{"stream_name":"stdout","time":46.911860683,"data":"=== /kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11 ===\n"}
+,{"stream_name":"stdout","time":46.911865156,"data":"  borneo_kalimantan/  (subdirs=0, npz_here=5, npz_in_sub=0)\n"}
+,{"stream_name":"stdout","time":46.911878638,"data":"  gulf_guayaquil/  (subdirs=0, npz_here=5, npz_in_sub=0)\n"}
+,{"stream_name":"stdout","time":46.911882315,"data":"  irrawaddy_mm/  (subdirs=0, npz_here=5, npz_in_sub=0)\n"}
+,{"stream_name":"stdout","time":46.91188536,"data":"  mekong_vn/  (subdirs=0, npz_here=5, npz_in_sub=0)\n"}
+,{"stream_name":"stdout","time":46.911889304,"data":"  papua_id/  (subdirs=0, npz_here=5, npz_in_sub=0)\n"}
+,{"stream_name":"stdout","time":46.91189326,"data":"  rufiji_tz/  (subdirs=0, npz_here=5, npz_in_sub=0)\n"}
+,{"stream_name":"stdout","time":46.911897403,"data":"  sundarbans_bd/  (subdirs=0, npz_here=5, npz_in_sub=0)\n"}
+,{"stream_name":"stdout","time":46.911900631,"data":"  zambezi_mz/  (subdirs=0, npz_here=5, npz_in_sub=0)\n"}
+,{"stream_name":"stdout","time":84.02559382,"data":"Blue Sentinel v11.8.3 | torch 2.11.0+cu128 | cuda | bf16=False | mamba_ssm=True\n"}
+,{"stream_name":"stdout","time":84.025626433,"data":"  GPU: Tesla T4 (cc 7.5) x2 (grad_accum=2)\n"}
+,{"stream_name":"stdout","time":84.025631527,"data":"Blue Sentinel v11.8.3 ready (Kaggle edition). Nothing ran yet. In the next cell:\n"}
+,{"stream_name":"stdout","time":84.02563595,"data":"    main(\"smoke\")   # ~2-5 min self-test (recommended first)\n"}
+,{"stream_name":"stdout","time":84.025640298,"data":"    main([\"build\"])  # if your dataset is RAW GEE GeoTIFFs\n"}
+,{"stream_name":"stdout","time":84.025644621,"data":"    main(\"train\")   # full training -\u003e /kaggle/working/\n"}
+,{"stream_name":"stdout","time":84.025649205,"data":"    main([\"train\", \"--resume\"])   # after a 12h session cut\n"}
+,{"stream_name":"stdout","time":84.025653584,"data":"    main([\"eval\", \"--test-dir\", \"/kaggle/input/mangrove-v11/test\"])\n"}
+,{"stream_name":"stdout","time":84.025658129,"data":"See the file header for export/smooth/pretrain examples.\n"}
+,{"stream_name":"stdout","time":84.098765186,"data":"  [data] num_workers=2, prefetch=2/worker, synchronous H2D; --workers 0 provides a low-memory diagnostic fallback\n"}
+,{"stream_name":"stdout","time":84.09879958,"data":"  [data] flat AOI structure detected at: /kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11\n"}
+,{"stream_name":"stdout","time":84.098806094,"data":"  [data] created symlinks: train=['borneo_kalimantan', 'gulf_guayaquil', 'irrawaddy_mm', 'mekong_vn', 'papua_id'], val=['rufiji_tz', 'sundarbans_bd'], test=['zambezi_mz'] (8 scenes total)\n"}
+,{"stream_name":"stdout","time":84.09881301,"data":"[gpu] single GPU: Tesla T4 | batch=2 accum=2 (effective batch=4)\n"}
+,{"stream_name":"stdout","time":84.098817446,"data":"[build] no raw exports (*_YYYY.tif / *_static.tif) found under '/kaggle/input', '/kaggle/working/data'.\n"}
+,{"stream_name":"stdout","time":84.098822279,"data":"       Upload the gee_dataset_builder_v11.py Part A output (Drive folder 'blue_sentinel_v11_raw'), or point --raw-dir at it.\n"}
+,{"stream_name":"stdout","time":84.154404542,"data":"  [data] num_workers=2, prefetch=2/worker, synchronous H2D; --workers 0 provides a low-memory diagnostic fallback\n"}
+,{"stream_name":"stdout","time":84.154428751,"data":"  [data] flat AOI structure detected at: /kaggle/input/datasets/aayushraman07/fuckkn/mangrove-v11\n"}
+,{"stream_name":"stdout","time":84.244360799,"data":"  [data] created symlinks: train=['borneo_kalimantan', 'gulf_guayaquil', 'irrawaddy_mm', 'mekong_vn', 'papua_id'], val=['rufiji_tz', 'sundarbans_bd'], test=['zambezi_mz'] (8 scenes total)\n"}
+,{"stream_name":"stdout","time":84.244406822,"data":"[gpu] single GPU: Tesla T4 | batch=2 accum=2 (effective batch=4)\n"}
+,{"stream_name":"stdout","time":84.244413,"data":"\n"}
+,{"stream_name":"stdout","time":84.244417192,"data":"=== BLUE SENTINEL v11.8.3 - TRAINING ===\n"}
+,{"stream_name":"stdout","time":84.244432861,"data":"\n"}
+,{"stream_name":"stdout","time":98.848948801,"data":"  [heads] 'species' enabled but no 'species' in sampled scenes -\u003e DISABLED (wire labels, then re-enable).\n"}
+,{"stream_name":"stdout","time":98.84898891899999,"data":"  [heads] 'damage' enabled but no 'debris' in sampled scenes -\u003e DISABLED (wire labels, then re-enable).\n"}
+,{"stream_name":"stdout","time":98.848992658,"data":"  [heads] 'risk' enabled but no 'risk' in sampled scenes -\u003e DISABLED (wire labels, then re-enable).\n"}
+,{"stream_name":"stdout","time":98.848995404,"data":"  [heads] active set: ['seg', 'change', 'change_year', 'recovery', 'quality', 'boundary', 'carbon', 'eco', 'hydro', 'canopy']\n"}
+,{"stream_name":"stdout","time":98.848998102,"data":"train=5 val=2 T=3 fingerprint=8ee15a0c9821cd0b (25 files)\n"}
+,{"stream_name":"stdout","time":107.550537999,"data":"  [coverage] train/borneo_kalimantan: mangrove=16,772 (0.34%), change+=9,369, GEDI=44,706\n"}
+,{"stream_name":"stdout","time":107.550593647,"data":"  [coverage] train/gulf_guayaquil: mangrove=0 (0.00%), change+=0, GEDI=17,742\n"}
+,{"stream_name":"stdout","time":107.550599472,"data":"    WARNING: zero positive change labels in this AOI\n"}
+,{"stream_name":"stdout","time":107.550603228,"data":"  [coverage] train/irrawaddy_mm: mangrove=2,235,314 (46.11%), change+=263,184, GEDI=95,722\n"}
+,{"stream_name":"stdout","time":107.550606783,"data":"  [coverage] train/mekong_vn: mangrove=0 (0.00%), change+=0, GEDI=67,123\n"}
+,{"stream_name":"stdout","time":107.550611938,"data":"    WARNING: zero positive change labels in this AOI\n"}
+,{"stream_name":"stdout","time":107.55061529,"data":"  [coverage] train/papua_id: mangrove=25,945 (0.36%), change+=45,689, GEDI=47,355\n"}
+,{"stream_name":"stdout","time":107.550620884,"data":"  [coverage] val/rufiji_tz: mangrove=114,946 (3.68%), change+=35,078, GEDI=58,983\n"}
+,{"stream_name":"stdout","time":107.550624509,"data":"  [coverage] val/sundarbans_bd: mangrove=4,425,613 (65.37%), change+=48,604, GEDI=187,336\n"}
+,{"stream_name":"stdout","time":108.485436903,"data":"Computing per-channel normalization stats...\n"}
+,{"stream_name":"stdout","time":126.935001325,"data":"  [data] papua_id: 60 patches (resident mode, scene 2.1 GB, rss 3823 MB)\n"}
+,{"stream_name":"stdout","time":140.381778052,"data":"  [data] irrawaddy_mm: 60 patches (resident mode, scene 1.5 GB, rss 3085 MB)\n"}
+,{"stream_name":"stdout","time":149.432304211,"data":"  [data] mekong_vn: 60 patches (resident mode, scene 0.9 GB, rss 2495 MB)\n"}
+,{"stream_name":"stdout","time":158.126073774,"data":"  [data] gulf_guayaquil: 60 patches (resident mode, scene 0.9 GB, rss 2639 MB)\n"}
+,{"stream_name":"stdout","time":170.169184673,"data":"  [data] borneo_kalimantan: 60 patches (resident mode, scene 1.5 GB, rss 2988 MB)\n"}
+,{"stream_name":"stdout","time":170.968548014,"data":"  class counts: [2544938, 228253, 4230674, 99773, 979441, 2975535] alpha: [0.25, 1.604, 0.25, 3.669, 0.374, 0.25]\n"}
+,{"stream_name":"stdout","time":231.688386171,"data":"  [viz] dataset overview -\u003e /kaggle/working/dataset_overview.png\n"}
+,{"stream_name":"stdout","time":232.585851339,"data":"params: 25.3M\n"}
+,{"stream_name":"stdout","time":239.358945202,"data":"  [data] mekong_vn: 150 patches (resident mode, scene 0.9 GB, rss 2667 MB)\n"}
+,{"stream_name":"stdout","time":242.975274945,"data":"  [data] irrawaddy_mm: 100 patches (resident mode, scene 1.5 GB, rss 3175 MB)\n"}
+,{"stream_name":"stdout","time":664.19728821,"data":"    [train] step 10 (micro 20): loss=9.152 | rss=3096 MB treePSS=6739 MB (shared 747, anon 2241) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":1048.263502599,"data":"    [train] step 20 (micro 40): loss=3.898 | rss=3096 MB treePSS=6739 MB (shared 747, anon 2241) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":1432.041487925,"data":"    [train] step 30 (micro 60): loss=3.300 | rss=3096 MB treePSS=6739 MB (shared 747, anon 2241) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":1815.984051036,"data":"    [train] step 40 (micro 80): loss=3.248 | rss=3096 MB treePSS=6743 MB (shared 747, anon 2241) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":2132.589804539,"data":"  [data] borneo_kalimantan: 100 patches (resident mode, scene 1.5 GB, rss 3222 MB)\n"}
+,{"stream_name":"stdout","time":2199.80733361,"data":"    [train] step 50 (micro 100): loss=3.681 | rss=3096 MB treePSS=6995 MB (shared 747, anon 2241) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":2200.267258155,"data":"    [ckpt] exact resume point: epoch 1, optimizer step 50, micro-batch 100\n"}
+,{"stream_name":"stdout","time":2584.387727459,"data":"    [train] step 60 (micro 120): loss=3.579 | rss=3096 MB treePSS=6995 MB (shared 747, anon 2241) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":2967.99902898,"data":"    [train] step 70 (micro 140): loss=2.172 | rss=3096 MB treePSS=7000 MB (shared 747, anon 2241) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":3108.188991297,"data":"  [data] gulf_guayaquil: 150 patches (resident mode, scene 0.9 GB, rss 2710 MB)\n"}
+,{"stream_name":"stdout","time":3351.888608316,"data":"    [train] step 80 (micro 160): loss=2.115 | rss=3096 MB treePSS=7031 MB (shared 747, anon 2241) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":3735.844086766,"data":"    [train] step 90 (micro 180): loss=5.893 | rss=3096 MB treePSS=7031 MB (shared 747, anon 2241) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":4057.696640946,"data":"  [data] papua_id: 100 patches (resident mode, scene 2.1 GB, rss 4054 MB)\n"}
+,{"stream_name":"stdout","time":4119.896806871,"data":"    [train] step 100 (micro 200): loss=0.636 | rss=3096 MB treePSS=7826 MB (shared 747, anon 2241) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":4120.462568353,"data":"    [ckpt] exact resume point: epoch 1, optimizer step 100, micro-batch 200\n"}
+,{"stream_name":"stdout","time":4504.63983375,"data":"    [train] step 110 (micro 220): loss=1.985 | rss=3096 MB treePSS=7826 MB (shared 747, anon 2241) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":4888.490782635,"data":"    [train] step 120 (micro 240): loss=3.535 | rss=3096 MB treePSS=7826 MB (shared 747, anon 2241) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":5272.634992769,"data":"    [train] step 130 (micro 260): loss=7.136 | rss=3096 MB treePSS=7826 MB (shared 747, anon 2241) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":5656.641622398,"data":"    [train] step 140 (micro 280): loss=0.400 | rss=3096 MB treePSS=7827 MB (shared 747, anon 2241) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":6040.232455246,"data":"    [train] step 150 (micro 300): loss=0.429 | rss=3096 MB treePSS=3831 MB (shared 747, anon 2241) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":6040.821348083,"data":"    [ckpt] exact resume point: epoch 1, optimizer step 150, micro-batch 300\n"}
+,{"stream_name":"stdout","time":6048.689218032,"data":"  [data] rufiji_tz: 100 patches (resident mode, scene 0.9 GB, rss 3683 MB)\n"}
+,{"stream_name":"stdout","time":6060.354241283,"data":"  [data] sundarbans_bd: 210 patches (resident mode, scene 2.0 GB, rss 4906 MB)\n"}
+,{"stream_name":"stdout","time":6857.598631462,"data":"ep   1/8 [P1] lr=1.00e-04 loss=3.4224 miou=0.260 | val loss=3.2965 miou=0.239 F1=0.000 bestF1=nan@nan hydMAE=0.0000 canMAE=0.000 (6625s)\n"}
+,{"stream_name":"stdout","time":6858.39903847,"data":"  [viz] training curves -\u003e /kaggle/working/training_curves.png\n"}
+,{"stream_name":"stdout","time":6862.183389895,"data":"  [ckpt] new best val mIoU=0.239 -\u003e /kaggle/working/best_v11.pt\n"}
+,{"stream_name":"stdout","time":6868.898894628,"data":"  [data] gulf_guayaquil: 150 patches (resident mode, scene 0.9 GB, rss 4198 MB)\n"}
+,{"stream_name":"stdout","time":6877.244603506,"data":"  [data] papua_id: 100 patches (resident mode, scene 2.1 GB, rss 5520 MB)\n"}
+,{"stream_name":"stdout","time":7261.644755824,"data":"    [train] step 10 (micro 20): loss=0.447 | rss=3369 MB treePSS=7452 MB (shared 750, anon 2498) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":7645.377956115,"data":"    [train] step 20 (micro 40): loss=0.591 | rss=3321 MB treePSS=7455 MB (shared 750, anon 2452) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":8029.247930859,"data":"    [train] step 30 (micro 60): loss=0.100 | rss=3321 MB treePSS=7455 MB (shared 750, anon 2452) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":8412.86916071,"data":"    [train] step 40 (micro 80): loss=1.569 | rss=3321 MB treePSS=7455 MB (shared 750, anon 2452) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":8729.118505704,"data":"  [data] borneo_kalimantan: 100 patches (resident mode, scene 1.5 GB, rss 4881 MB)\n"}
+,{"stream_name":"stdout","time":8796.235767183,"data":"    [train] step 50 (micro 100): loss=0.074 | rss=3321 MB treePSS=7054 MB (shared 750, anon 2452) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":8796.825001193,"data":"    [ckpt] exact resume point: epoch 2, optimizer step 50, micro-batch 100\n"}
+,{"stream_name":"stdout","time":9180.56211939,"data":"    [train] step 60 (micro 120): loss=0.411 | rss=3321 MB treePSS=7054 MB (shared 750, anon 2452) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":9564.357345052,"data":"    [train] step 70 (micro 140): loss=2.290 | rss=3321 MB treePSS=7054 MB (shared 750, anon 2452) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":9704.64256544,"data":"  [data] mekong_vn: 150 patches (resident mode, scene 0.9 GB, rss 4372 MB)\n"}
+,{"stream_name":"stdout","time":9947.695993824,"data":"    [train] step 80 (micro 160): loss=3.597 | rss=3321 MB treePSS=7207 MB (shared 750, anon 2452) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":10331.31068334,"data":"    [train] step 90 (micro 180): loss=1.806 | rss=3321 MB treePSS=7207 MB (shared 750, anon 2452) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":10647.842069807,"data":"  [data] irrawaddy_mm: 100 patches (resident mode, scene 1.5 GB, rss 4638 MB)\n"}
+,{"stream_name":"stdout","time":10714.425771911,"data":"    [train] step 100 (micro 200): loss=1.404 | rss=3321 MB treePSS=7022 MB (shared 750, anon 2452) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":10715.015403895,"data":"    [ckpt] exact resume point: epoch 2, optimizer step 100, micro-batch 200\n"}
+,{"stream_name":"stdout","time":11098.680556592,"data":"    [train] step 110 (micro 220): loss=1.746 | rss=3321 MB treePSS=7024 MB (shared 750, anon 2452) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":11482.291580213,"data":"    [train] step 120 (micro 240): loss=2.473 | rss=3321 MB treePSS=7025 MB (shared 750, anon 2452) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":11866.40170952,"data":"    [train] step 130 (micro 260): loss=2.960 | rss=3321 MB treePSS=7025 MB (shared 750, anon 2452) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":12250.564656332,"data":"    [train] step 140 (micro 280): loss=2.009 | rss=3321 MB treePSS=7025 MB (shared 750, anon 2452) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":12634.135822807,"data":"    [train] step 150 (micro 300): loss=2.237 | rss=3321 MB treePSS=3649 MB (shared 750, anon 2452) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":12634.729529129,"data":"    [ckpt] exact resume point: epoch 2, optimizer step 150, micro-batch 300\n"}
+,{"stream_name":"stdout","time":12641.854311061,"data":"  [data] rufiji_tz: 100 patches (resident mode, scene 0.9 GB, rss 3666 MB)\n"}
+,{"stream_name":"stdout","time":12648.966501204,"data":"  [data] sundarbans_bd: 210 patches (resident mode, scene 2.0 GB, rss 4928 MB)\n"}
+,{"stream_name":"stdout","time":13447.70932597,"data":"ep   2/8 [P1] lr=1.00e-04 loss=1.9717 miou=0.375 | val loss=3.1746 miou=0.299 F1=0.000 bestF1=nan@nan hydMAE=0.0000 canMAE=0.000 (6585s)\n"}
+,{"stream_name":"stdout","time":13448.585416194,"data":"  [viz] training curves -\u003e /kaggle/working/training_curves.png\n"}
+,{"stream_name":"stdout","time":13452.844447391,"data":"  [ckpt] new best val mIoU=0.299 -\u003e /kaggle/working/best_v11.pt\n"}
+,{"stream_name":"stdout","time":13460.176580942,"data":"  [data] mekong_vn: 150 patches (resident mode, scene 0.9 GB, rss 4207 MB)\n"}
+,{"stream_name":"stdout","time":13468.645642279,"data":"  [data] papua_id: 100 patches (resident mode, scene 2.1 GB, rss 5535 MB)\n"}
+,{"stream_name":"stdout","time":13870.033372683,"data":"    [train] step 10 (micro 20): loss=5.078 | rss=3468 MB treePSS=7601 MB (shared 758, anon 2584) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":14256.320446771,"data":"    [train] step 20 (micro 40): loss=8.554 | rss=3429 MB treePSS=7602 MB (shared 758, anon 2547) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":14642.53311027,"data":"    [train] step 30 (micro 60): loss=3.843 | rss=3429 MB treePSS=7602 MB (shared 758, anon 2547) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":15028.645871196,"data":"    [train] step 40 (micro 80): loss=3.555 | rss=3429 MB treePSS=7602 MB (shared 758, anon 2547) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":15347.783369932,"data":"  [data] irrawaddy_mm: 100 patches (resident mode, scene 1.5 GB, rss 4688 MB)\n"}
+,{"stream_name":"stdout","time":15414.338650999,"data":"    [train] step 50 (micro 100): loss=2.297 | rss=3429 MB treePSS=7009 MB (shared 758, anon 2547) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":15414.997207684,"data":"    [ckpt] exact resume point: epoch 3, optimizer step 50, micro-batch 100\n"}
+,{"stream_name":"stdout","time":15801.139647292,"data":"    [train] step 60 (micro 120): loss=3.183 | rss=3429 MB treePSS=7010 MB (shared 758, anon 2547) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":16186.71375731,"data":"    [train] step 70 (micro 140): loss=2.447 | rss=3429 MB treePSS=7010 MB (shared 758, anon 2547) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":16328.057572477,"data":"  [data] gulf_guayaquil: 150 patches (resident mode, scene 0.9 GB, rss 4376 MB)\n"}
+,{"stream_name":"stdout","time":16572.600567515,"data":"    [train] step 80 (micro 160): loss=6.847 | rss=3429 MB treePSS=7166 MB (shared 758, anon 2547) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":16958.259032272,"data":"    [train] step 90 (micro 180): loss=3.962 | rss=3429 MB treePSS=7166 MB (shared 758, anon 2547) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":17276.378247082,"data":"  [data] borneo_kalimantan: 100 patches (resident mode, scene 1.5 GB, rss 4647 MB)\n"}
+,{"stream_name":"stdout","time":17343.661126573,"data":"    [train] step 100 (micro 200): loss=4.843 | rss=3429 MB treePSS=7164 MB (shared 758, anon 2547) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":17344.301817378,"data":"    [ckpt] exact resume point: epoch 3, optimizer step 100, micro-batch 200\n"}
+,{"stream_name":"stdout","time":17730.195460499,"data":"    [train] step 110 (micro 220): loss=2.392 | rss=3429 MB treePSS=7166 MB (shared 758, anon 2547) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":18116.054650395,"data":"    [train] step 120 (micro 240): loss=5.178 | rss=3429 MB treePSS=7166 MB (shared 758, anon 2547) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":18501.565064992,"data":"    [train] step 130 (micro 260): loss=1.589 | rss=3429 MB treePSS=7166 MB (shared 758, anon 2547) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":18887.215438225,"data":"    [train] step 140 (micro 280): loss=2.642 | rss=3429 MB treePSS=7166 MB (shared 758, anon 2547) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":19272.443927325,"data":"    [train] step 150 (micro 300): loss=2.341 | rss=3429 MB treePSS=3781 MB (shared 758, anon 2547) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":19273.089718448,"data":"    [ckpt] exact resume point: epoch 3, optimizer step 150, micro-batch 300\n"}
+,{"stream_name":"stdout","time":19279.923444667,"data":"  [data] rufiji_tz: 100 patches (resident mode, scene 0.9 GB, rss 3773 MB)\n"}
+,{"stream_name":"stdout","time":19287.603713586,"data":"  [data] sundarbans_bd: 210 patches (resident mode, scene 2.0 GB, rss 5081 MB)\n"}
+,{"stream_name":"stdout","time":20090.330895953,"data":"ep   3/8 [P2] lr=1.00e-04 loss=7.9992 miou=0.339 | val loss=3.8396 miou=0.308 F1=0.011 bestF1=0.023@0.025 hydMAE=4.8924 canMAE=1.557 (6637s)\n"}
+,{"stream_name":"stdout","time":20091.288144003,"data":"  [viz] training curves -\u003e /kaggle/working/training_curves.png\n"}
+,{"stream_name":"stdout","time":20096.317593917,"data":"  [ckpt] new best val mIoU=0.308 -\u003e /kaggle/working/best_v11.pt\n"}
+,{"stream_name":"stdout","time":20104.224614403,"data":"  [data] mekong_vn: 150 patches (resident mode, scene 0.9 GB, rss 4322 MB)\n"}
+,{"stream_name":"stdout","time":20107.436353211,"data":"  [data] borneo_kalimantan: 100 patches (resident mode, scene 1.5 GB, rss 4867 MB)\n"}
+,{"stream_name":"stdout","time":20493.99283188,"data":"    [train] step 10 (micro 20): loss=4.270 | rss=3489 MB treePSS=6853 MB (shared 758, anon 2604) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":20879.494427003,"data":"    [train] step 20 (micro 40): loss=2.794 | rss=3449 MB treePSS=6853 MB (shared 758, anon 2566) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":21265.207442176,"data":"    [train] step 30 (micro 60): loss=2.785 | rss=3449 MB treePSS=6853 MB (shared 758, anon 2566) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":21650.234899879,"data":"    [train] step 40 (micro 80): loss=2.331 | rss=3449 MB treePSS=6853 MB (shared 758, anon 2566) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":21973.047416401,"data":"  [data] papua_id: 100 patches (resident mode, scene 2.1 GB, rss 5877 MB)\n"}
+,{"stream_name":"stdout","time":22035.107501554,"data":"    [train] step 50 (micro 100): loss=2.522 | rss=3449 MB treePSS=8031 MB (shared 758, anon 2566) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":22035.735815221,"data":"    [ckpt] exact resume point: epoch 4, optimizer step 50, micro-batch 100\n"}
+,{"stream_name":"stdout","time":22421.239837638,"data":"    [train] step 60 (micro 120): loss=2.069 | rss=3449 MB treePSS=8031 MB (shared 758, anon 2566) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":22806.994843018,"data":"    [train] step 70 (micro 140): loss=1.792 | rss=3449 MB treePSS=8034 MB (shared 758, anon 2566) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":22948.247288453,"data":"  [data] gulf_guayaquil: 150 patches (resident mode, scene 0.9 GB, rss 4431 MB)\n"}
+,{"stream_name":"stdout","time":23192.618580898,"data":"    [train] step 80 (micro 160): loss=4.392 | rss=3449 MB treePSS=8132 MB (shared 758, anon 2566) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":23578.692616249,"data":"    [train] step 90 (micro 180): loss=2.469 | rss=3449 MB treePSS=8132 MB (shared 758, anon 2566) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":23897.617553083,"data":"  [data] irrawaddy_mm: 100 patches (resident mode, scene 1.5 GB, rss 4767 MB)\n"}
+,{"stream_name":"stdout","time":23964.146017191,"data":"    [train] step 100 (micro 200): loss=2.503 | rss=3449 MB treePSS=7113 MB (shared 758, anon 2566) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":23964.81891717,"data":"    [ckpt] exact resume point: epoch 4, optimizer step 100, micro-batch 200\n"}
+,{"stream_name":"stdout","time":24350.810156983,"data":"    [train] step 110 (micro 220): loss=3.005 | rss=3449 MB treePSS=7113 MB (shared 758, anon 2566) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":24737.148682957,"data":"    [train] step 120 (micro 240): loss=3.345 | rss=3449 MB treePSS=7115 MB (shared 758, anon 2566) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":25123.241104047,"data":"    [train] step 130 (micro 260): loss=2.242 | rss=3449 MB treePSS=7115 MB (shared 758, anon 2566) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":25509.432886215,"data":"    [train] step 140 (micro 280): loss=7.149 | rss=3449 MB treePSS=7115 MB (shared 758, anon 2566) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":25895.443967878,"data":"    [train] step 150 (micro 300): loss=0.991 | rss=3449 MB treePSS=3885 MB (shared 758, anon 2566) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":25896.143797601,"data":"    [ckpt] exact resume point: epoch 4, optimizer step 150, micro-batch 300\n"}
+,{"stream_name":"stdout","time":25903.871139659,"data":"  [data] rufiji_tz: 100 patches (resident mode, scene 0.9 GB, rss 3780 MB)\n"}
+,{"stream_name":"stdout","time":25911.993093136,"data":"  [data] sundarbans_bd: 210 patches (resident mode, scene 2.0 GB, rss 5081 MB)\n"}
+,{"stream_name":"stdout","time":26717.243090432,"data":"ep   4/8 [P2] lr=1.00e-04 loss=2.9798 miou=0.401 | val loss=2.8948 miou=0.308 F1=0.005 bestF1=0.027@0.05 hydMAE=3.0789 canMAE=0.726 (6621s)\n"}
+,{"stream_name":"stdout","time":26718.186277814,"data":"  [viz] training curves -\u003e /kaggle/working/training_curves.png\n"}
+,{"stream_name":"stdout","time":26722.922214732,"data":"  [ckpt] new best val mIoU=0.308 -\u003e /kaggle/working/best_v11.pt\n"}
+,{"stream_name":"stdout","time":26730.101585735,"data":"  [data] gulf_guayaquil: 150 patches (resident mode, scene 0.9 GB, rss 4292 MB)\n"}
+,{"stream_name":"stdout","time":26733.51668192,"data":"  [data] borneo_kalimantan: 100 patches (resident mode, scene 1.5 GB, rss 4829 MB)\n"}
+,{"stream_name":"stdout","time":27119.935091,"data":"    [train] step 10 (micro 20): loss=2.832 | rss=3491 MB treePSS=6780 MB (shared 758, anon 2606) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":27505.89251268,"data":"    [train] step 20 (micro 40): loss=2.478 | rss=3451 MB treePSS=6780 MB (shared 758, anon 2568) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":27891.592851866,"data":"    [train] step 30 (micro 60): loss=0.503 | rss=3450 MB treePSS=6780 MB (shared 758, anon 2567) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":28277.383162764,"data":"    [train] step 40 (micro 80): loss=3.320 | rss=3450 MB treePSS=6780 MB (shared 758, anon 2567) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":28595.230186966,"data":"  [data] irrawaddy_mm: 100 patches (resident mode, scene 1.5 GB, rss 4885 MB)\n"}
+,{"stream_name":"stdout","time":28662.298701599,"data":"    [train] step 50 (micro 100): loss=0.513 | rss=3450 MB treePSS=7064 MB (shared 758, anon 2567) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":28662.916628625,"data":"    [ckpt] exact resume point: epoch 5, optimizer step 50, micro-batch 100\n"}
+,{"stream_name":"stdout","time":29049.043295811,"data":"    [train] step 60 (micro 120): loss=0.474 | rss=3450 MB treePSS=7065 MB (shared 758, anon 2567) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":29434.914904794,"data":"    [train] step 70 (micro 140): loss=nan | rss=3450 MB treePSS=7066 MB (shared 758, anon 2567) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":29576.580864762,"data":"  [data] mekong_vn: 150 patches (resident mode, scene 0.9 GB, rss 4465 MB)\n"}
+,{"stream_name":"stdout","time":29820.966252949,"data":"    [train] step 80 (micro 160): loss=nan | rss=3450 MB treePSS=7218 MB (shared 758, anon 2567) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":30206.492574174,"data":"    [train] step 90 (micro 180): loss=2.563 | rss=3450 MB treePSS=7218 MB (shared 758, anon 2567) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":30529.833296928,"data":"  [data] papua_id: 100 patches (resident mode, scene 2.1 GB, rss 5822 MB)\n"}
+,{"stream_name":"stdout","time":30591.029678842,"data":"    [train] step 100 (micro 200): loss=4.363 | rss=3450 MB treePSS=8145 MB (shared 758, anon 2567) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":30591.666852385,"data":"    [ckpt] exact resume point: epoch 5, optimizer step 100, micro-batch 200\n"}
+,{"stream_name":"stdout","time":30976.160845384,"data":"    [train] step 110 (micro 220): loss=2.340 | rss=3450 MB treePSS=8147 MB (shared 758, anon 2567) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":31361.233996942,"data":"    [train] step 120 (micro 240): loss=2.606 | rss=3450 MB treePSS=8147 MB (shared 758, anon 2567) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":31746.039231299,"data":"    [train] step 130 (micro 260): loss=3.482 | rss=3450 MB treePSS=8147 MB (shared 758, anon 2567) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":32130.415679525,"data":"    [train] step 140 (micro 280): loss=2.562 | rss=3450 MB treePSS=8147 MB (shared 758, anon 2567) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":32514.641672236,"data":"    [train] step 150 (micro 300): loss=2.883 | rss=3450 MB treePSS=4027 MB (shared 758, anon 2567) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":32515.29090029,"data":"    [ckpt] exact resume point: epoch 5, optimizer step 150, micro-batch 300\n"}
+,{"stream_name":"stdout","time":32522.746041235,"data":"  [data] rufiji_tz: 100 patches (resident mode, scene 0.9 GB, rss 3782 MB)\n"}
+,{"stream_name":"stdout","time":32530.284009632,"data":"  [data] sundarbans_bd: 210 patches (resident mode, scene 2.0 GB, rss 5083 MB)\n"}
+,{"stream_name":"stdout","time":33333.449356721,"data":"ep   5/8 [P2] lr=7.52e-05 loss=nan miou=0.419 | val loss=3.1143 miou=0.329 F1=0.024 bestF1=0.033@0.4 hydMAE=2.4699 canMAE=0.534 (6610s)\n"}
+,{"stream_name":"stdout","time":33334.254484859,"data":"  [viz] training curves -\u003e /kaggle/working/training_curves.png\n"}
+,{"stream_name":"stdout","time":33339.188050659,"data":"  [ckpt] new best val mIoU=0.329 -\u003e /kaggle/working/best_v11.pt\n"}
+,{"stream_name":"stdout","time":33346.520007359,"data":"  [data] mekong_vn: 150 patches (resident mode, scene 0.9 GB, rss 4298 MB)\n"}
+,{"stream_name":"stdout","time":33350.163641959,"data":"  [data] irrawaddy_mm: 100 patches (resident mode, scene 1.5 GB, rss 4799 MB)\n"}
+,{"stream_name":"stdout","time":33736.232632214,"data":"    [train] step 10 (micro 20): loss=11.936 | rss=3490 MB treePSS=6748 MB (shared 758, anon 2606) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":34121.588409063,"data":"    [train] step 20 (micro 40): loss=7.403 | rss=3450 MB treePSS=6749 MB (shared 758, anon 2568) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":34506.495662913,"data":"    [train] step 30 (micro 60): loss=12.078 | rss=3450 MB treePSS=6749 MB (shared 758, anon 2568) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":34891.025116737,"data":"    [train] step 40 (micro 80): loss=6.743 | rss=3450 MB treePSS=6749 MB (shared 758, anon 2568) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":35208.658887065,"data":"  [data] borneo_kalimantan: 100 patches (resident mode, scene 1.5 GB, rss 4866 MB)\n"}
+,{"stream_name":"stdout","time":35275.542624899,"data":"    [train] step 50 (micro 100): loss=8.623 | rss=3450 MB treePSS=7045 MB (shared 758, anon 2568) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":35276.172572284,"data":"    [ckpt] exact resume point: epoch 6, optimizer step 50, micro-batch 100\n"}
+,{"stream_name":"stdout","time":35661.031632681,"data":"    [train] step 60 (micro 120): loss=6.391 | rss=3450 MB treePSS=7045 MB (shared 758, anon 2568) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":36045.192863835,"data":"    [train] step 70 (micro 140): loss=11.121 | rss=3450 MB treePSS=7048 MB (shared 758, anon 2568) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":36186.041243437,"data":"  [data] gulf_guayaquil: 150 patches (resident mode, scene 0.9 GB, rss 4431 MB)\n"}
+,{"stream_name":"stdout","time":36429.375504388,"data":"    [train] step 80 (micro 160): loss=13.732 | rss=3450 MB treePSS=7166 MB (shared 758, anon 2568) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":36813.669598488,"data":"    [train] step 90 (micro 180): loss=8.936 | rss=3450 MB treePSS=7166 MB (shared 758, anon 2568) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":37136.480441484,"data":"  [data] papua_id: 100 patches (resident mode, scene 2.1 GB, rss 5645 MB)\n"}
+,{"stream_name":"stdout","time":37197.716784933,"data":"    [train] step 100 (micro 200): loss=13.355 | rss=3449 MB treePSS=7947 MB (shared 756, anon 2568) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":37198.349496725,"data":"    [ckpt] exact resume point: epoch 6, optimizer step 100, micro-batch 200\n"}
+,{"stream_name":"stdout","time":37583.477379263,"data":"    [train] step 110 (micro 220): loss=10.036 | rss=3449 MB treePSS=7948 MB (shared 756, anon 2568) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":37968.068131375,"data":"    [train] step 120 (micro 240): loss=12.562 | rss=3449 MB treePSS=7948 MB (shared 756, anon 2568) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":38352.746544924,"data":"    [train] step 130 (micro 260): loss=12.162 | rss=3449 MB treePSS=7948 MB (shared 756, anon 2568) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":38737.554584912,"data":"    [train] step 140 (micro 280): loss=4.449 | rss=3449 MB treePSS=7948 MB (shared 756, anon 2568) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":39122.04622727,"data":"    [train] step 150 (micro 300): loss=19.444 | rss=3449 MB treePSS=3883 MB (shared 756, anon 2568) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":39122.685976134,"data":"    [ckpt] exact resume point: epoch 6, optimizer step 150, micro-batch 300\n"}
+,{"stream_name":"stdout","time":39129.664976068,"data":"  [data] rufiji_tz: 100 patches (resident mode, scene 0.9 GB, rss 3782 MB)\n"}
+,{"stream_name":"stdout","time":39136.820065927,"data":"  [data] sundarbans_bd: 210 patches (resident mode, scene 2.0 GB, rss 5082 MB)\n"}
+,{"stream_name":"stdout","time":39937.447946929,"data":"ep   6/8 [P3] lr=2.58e-05 loss=11.1677 miou=0.351 | val loss=10.3846 miou=0.286 F1=0.009 bestF1=0.026@0.025 hydMAE=3.1102 canMAE=0.531 (6598s)\n"}
+,{"stream_name":"stdout","time":39938.356632465,"data":"  [viz] training curves -\u003e /kaggle/working/training_curves.png\n"}
+,{"stream_name":"stdout","time":39949.526887908,"data":"  [data] mekong_vn: 150 patches (resident mode, scene 0.9 GB, rss 4298 MB)\n"}
+,{"stream_name":"stdout","time":39953.132620079,"data":"  [data] borneo_kalimantan: 100 patches (resident mode, scene 1.5 GB, rss 4829 MB)\n"}
+,{"stream_name":"stdout","time":40339.037573748,"data":"    [train] step 10 (micro 20): loss=7.252 | rss=3497 MB treePSS=6772 MB (shared 756, anon 2613) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":40724.065640158,"data":"    [train] step 20 (micro 40): loss=6.156 | rss=3449 MB treePSS=6774 MB (shared 756, anon 2568) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":41109.708146533,"data":"    [train] step 30 (micro 60): loss=7.372 | rss=3449 MB treePSS=6774 MB (shared 756, anon 2568) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":41495.199402791,"data":"    [train] step 40 (micro 80): loss=6.156 | rss=3449 MB treePSS=6774 MB (shared 756, anon 2568) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":41813.192246865,"data":"  [data] irrawaddy_mm: 100 patches (resident mode, scene 1.5 GB, rss 4837 MB)\n"}
+,{"stream_name":"stdout","time":41880.268416526,"data":"    [train] step 50 (micro 100): loss=7.168 | rss=3449 MB treePSS=7010 MB (shared 756, anon 2568) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":41880.924203732,"data":"    [ckpt] exact resume point: epoch 7, optimizer step 50, micro-batch 100\n"}
+,{"stream_name":"stdout","time":42266.669986295,"data":"    [train] step 60 (micro 120): loss=6.694 | rss=3449 MB treePSS=7010 MB (shared 756, anon 2568) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":42652.022582552,"data":"    [train] step 70 (micro 140): loss=5.800 | rss=3449 MB treePSS=7013 MB (shared 756, anon 2568) | gpu=0.5GB\n"}
+,{"stream_name":"stdout","time":42793.627540965,"data":"  [data] gulf_guayaquil: 150 patches (resident mode, scene 0.9 GB, rss 4457 MB)\n"}
+,{"stream_name":"stdout","time":43037.588112137,"data":"    [train] step 80 (micro 160): loss=10.242 | rss=3449 MB treePSS=7151 MB (shared 756, anon 2568) | gpu=0.5GB\n"}
+]
