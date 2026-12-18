@@ -1,8 +1,10 @@
-# run artifacts (tracked via Git LFS)
-# output_v11/
+# Python
 __pycache__/
 *.pyc
 *.npy
 .ipynb_checkpoints/
 .DS_Store
 .vscode/
+
+# Local training outputs; archived Kaggle artifacts are committed separately.
+OUTPUT/runs/
