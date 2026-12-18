@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "If you use this research software, please cite this version and describe the evaluation limitations in your work."
+title: "Blue Sentinel: a multi-temporal mangrove mapping research prototype"
+authors:
+  - family-names: Raman
+    given-names: Ayush
+version: 11.8.3
+license: MIT
+repository-code: "https://github.com/aayushraman07/blue-sentinel-mangrove-mrv"

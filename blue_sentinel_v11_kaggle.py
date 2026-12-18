@@ -757,7 +757,10 @@ def environment_check():
 
 ENV_OK = environment_check()
 ON_KAGGLE = os.path.exists("/kaggle/working")
-WORK_DIR = "/kaggle/working/" if ON_KAGGLE else "./output_v11/"
+PROJECT_ROOT = (os.path.dirname(os.path.abspath(__file__))
+                if "__file__" in globals() else os.getcwd())
+WORK_DIR = ("/kaggle/working/" if ON_KAGGLE
+            else os.path.join(PROJECT_ROOT, "OUTPUT", "runs") + os.sep)
 os.makedirs(WORK_DIR, exist_ok=True)
 # FIX: Force PyTorch to utilize all available CPU cores
 import multiprocessing
