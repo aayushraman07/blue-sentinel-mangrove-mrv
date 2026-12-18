@@ -1,2 +1,3 @@
-epoch,phase,lr,loss,miou,val_loss,val_miou,change_f1,carbon_mae,hydro_mae,canopy_mae
-1,1,1.000e-04,1.92675,0.3710,387.43379,0.0883,0.0000,6.63726,1.49740,6.04151
+version https://git-lfs.github.com/spec/v1
+oid sha256:aafa6b904bc9da794c09193f92d5d652d543dfa8aba973bdb2c99cb31f9e3670
+size 162

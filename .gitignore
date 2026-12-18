@@ -1,9 +1,7 @@
-# run artifacts (full resume checkpoints are ~350-450 MB; regenerate by training)
-output_v11/
+# run artifacts (tracked via Git LFS)
+# output_v11/
 __pycache__/
 *.pyc
-*.pt
-*.npz
 *.npy
 .ipynb_checkpoints/
 .DS_Store
