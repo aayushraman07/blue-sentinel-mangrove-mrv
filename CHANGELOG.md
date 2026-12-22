@@ -6,7 +6,7 @@ Dates are git commit timestamps, or file modification times when a file predates
 
 - Reorganized the tree into a research release: architecture, data, and lineage documents, an archive of v3–v11, and a front page that carries the run figures, the weight files, and the commands.
 - Added the 19 December 2026 faculty-review manuscript under `papers/`. It reports the archived run and does not add a held-out test result.
-- The development record runs from the oldest retained file (6 August 2026) through the archived v11.8.3 run. February 2026 is the author's stated start. No source from February through July is in the tree, and none was added.
+- The development record runs from the oldest retained file (6 August 2026) through the archived v11.8.3 run. Project notes place the start in February 2026; no source from February through July is present in this repository.
 
 ## 2026-12-18
 

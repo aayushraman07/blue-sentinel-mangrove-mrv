@@ -1,21 +1,30 @@
 # Blue Sentinel
 
-A spatio-temporal state-space model for mangrove monitoring, reporting, and verification. One 25-channel satellite cube goes in. Fourteen task heads come out. The weights in this repository are the archived Kaggle run of version 11.8.3.
+### Multi-sensor research for tropical mangrove monitoring
+
+Blue Sentinel v11.8.3 is a PyTorch research codebase for multi-temporal mangrove mapping and change analysis. It combines optical, radar, climate, and terrain inputs in a shared spatio-temporal state-space encoder, with segmentation and change decoders plus auxiliary prediction heads. This release brings the model, Earth Engine dataset builder, complete Kaggle run archive, and usage documentation together.
 
 [![version](https://img.shields.io/badge/version-11.8.3-1f6f5b)](https://github.com/aayushraman07/blue-sentinel-mangrove-mrv)
+[![research status](https://img.shields.io/badge/research-status%3A%20exploratory-c36b24)](#research-status)
 [![pytorch](https://img.shields.io/badge/PyTorch-2.1%2B-ee4c2c)](requirements.txt)
 [![license](https://img.shields.io/badge/license-MIT-8a5a12)](LICENSE)
 [![lfs](https://img.shields.io/badge/weights-Git%20LFS-1d4e89)](#get-the-weights)
 
-**Ayush Ashutosh Raman** · eight tropical deltas · Sentinel-1, Sentinel-2, ALOS-2, CHIRPS, NASADEM, WorldCover, GEDI
+**Project lead & maintainer:** Ayush Ashutosh Raman · CSE — Data Science, SRM Institute of Science and Technology, Kattankulathur
+
+[Architecture](docs/ARCHITECTURE.md) · [Data and labels](docs/DATA.md) · [Model card](MODEL_CARD.md) · [Run archive](OUTPUT/README.md) · [Manuscript](papers/README.md)
 
 ---
 
-## Abstract
+## Research status
 
-Mangrove maps are usually one raster: extent, or loss, or biomass, each from its own model. Blue Sentinel is an attempt to make them one forward pass. A hierarchical selective-scan encoder reads a short time series of optical, radar, and context channels. A segmentation decoder reads the last date. A change decoder reads the absolute difference between the last date and the first, conditioned on how many years separate them. Carbon, canopy height, water depth, recovery, and a quality score are heads on the same trunk, and any head whose labels are absent switches itself off before the first step.
+> **Exploratory prototype; archived training is incomplete.** Six of eight planned epochs completed, and the run stopped during epoch 7. The epoch-5 training loss is NaN. At the selected checkpoint, validation IoU is 0.0007 for degraded mangrove and 0.0144 for dense mangrove. The reserved Zambezi test area has not been evaluated. These results are reported as observed; they do not establish field accuracy or generalization.
 
-The archived experiment trains that model for six completed epochs on five training deltas and two validation deltas, with the Zambezi held out and never scored. The best validation mIoU is **0.329**, at epoch 5. Permanent water is the class the model has learned (IoU 0.913). Both mangrove classes are still near the floor (IoU 0.0007 and 0.014). Epoch 5's training loss is non-finite. This repository is the model, the run, and the figures, organized so that gap can be inspected rather than smoothed over.
+## Research overview
+
+The system explores a shared representation for multi-temporal optical, radar, and environmental inputs, with land-cover segmentation and temporal change analysis supported by auxiliary predictions. Fourteen output heads are defined in the architecture; ten task groups were active in the archived run. Species, damage, and risk were disabled because their required labels were unavailable.
+
+The archived experiment used five training AOIs and two validation AOIs. Its best validation mIoU was **0.329** at epoch 5, driven largely by permanent-water performance (IoU **0.913**). The two mangrove-class scores remain near zero. The repository documents the model, data pipeline, run artifacts, and failure signals so the experiment can be reproduced and reviewed in context.
 
 ## System
 
@@ -26,7 +35,9 @@ The archived experiment trains that model for six completed epochs on five train
 | Encoder | 4 stages, widths 96 / 192 / 384 / 768, two state-space blocks each |
 | Scan | 4 spatial directions, plus time forward and backward |
 | Classes | Bare/built/agriculture, tidal water, permanent water, degraded mangrove, dense mangrove, other tree cover |
-| Heads | segmentation and deep supervision, species, change, change year, recovery, damage, quality, boundary, carbon, eco, risk, hydro, canopy |
+| Defined heads | Segmentation (main + deep supervision), species, change, change year, recovery, damage, quality, boundary, carbon, eco, risk, hydro, canopy |
+| Active in archived run | 10 task groups: segmentation, change, change year, recovery, quality, boundary, carbon, eco, hydro, canopy |
+| Disabled in archived run | species, damage, and risk (required labels unavailable) |
 | Schedule that was run | 8 epochs planned, curriculum phases ending at epochs 2 and 5, batch 2, gradient accumulation 2, one Tesla T4 |
 | Selection | highest validation mIoU, EMA weights |
 
@@ -36,7 +47,7 @@ The tensor-level account is [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The Ea
 
 ## What changed, and when
 
-The author dates the start of the project to February 2026. The oldest file kept in the tree is 6 August 2026, and the dated record starts there. August is a five-day architecture search, from a Keras U-Net to a PyTorch selective scan. October merges that scan with the full monitoring suite. December is the Kaggle trainer, the tests, and this run.
+Project notes place the start in February 2026. The oldest retained file is dated 6 August 2026, so the verifiable source timeline begins there. August records an architecture search from a Keras U-Net to a PyTorch selective scan; October combines that scan with the wider monitoring suite; December brings the Kaggle trainer, regression tests, and archived run.
 
 ![Development record from August to December 2026](docs/figures/lineage.svg)
 

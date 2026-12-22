@@ -2,7 +2,7 @@
 
 This page is the dated history of Blue Sentinel. Dates come from file modification times and from `git log`. Version numbers inside `blue_sentinel_v11_kaggle.py` document engineering steps whose individual days were not committed separately. Those steps are listed as a ladder, without invented calendar dates.
 
-The author places the start of the project in February 2026. No source from February through July is in this repository. The record below starts at the oldest retained file.
+Project notes place the start of the work in February 2026. No source from February through July is present in this repository. The dated record below starts at the oldest retained file.
 
 ## August 2026 — five architectures in five days
 

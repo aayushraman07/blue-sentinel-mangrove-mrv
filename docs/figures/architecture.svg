@@ -3,7 +3,7 @@
   <desc id="desc">Three sensor stems fuse into a four-stage spatio-temporal state-space encoder. The last date feeds a segmentation decoder. The absolute difference between the last and first dates, conditioned on the time gap, feeds the change decoder.</desc>
   <rect width="1120" height="620" fill="#f7f4ee"/>
   <text x="36" y="38" fill="#1c1915" font-family="Georgia, 'Times New Roman', serif" font-size="22">Blue Sentinel v11.8.3</text>
-  <text x="36" y="60" fill="#5c564c" font-family="Georgia, 'Times New Roman', serif" font-size="13">One cube in. Two decoders out. Fourteen heads.</text>
+  <text x="36" y="60" fill="#5c564c" font-family="Georgia, 'Times New Roman', serif" font-size="13">14 defined heads · 10 active in the archived run.</text>
   <text x="900" y="40" fill="#5c564c" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="12" text-anchor="end">25.3M parameters</text>
   <text x="900" y="58" fill="#5c564c" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace" font-size="12" text-anchor="end">T = 3 · 192 px · D = 96</text>
 
