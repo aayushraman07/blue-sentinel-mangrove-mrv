@@ -1,114 +1,265 @@
 # Blue Sentinel
 
-A PyTorch research prototype for multi-temporal mangrove mapping from satellite data. The v11.8.3 experiment uses 25-channel, three-step image cubes and six-class land-cover segmentation, with additional task heads enabled when labels are available.
+A spatio-temporal state-space model for mangrove monitoring, reporting, and verification. One 25-channel satellite cube goes in. Fourteen task heads come out. The weights in this repository are the archived Kaggle run of version 11.8.3.
 
-[![Version](https://img.shields.io/badge/version-11.8.3-blue)](https://github.com/aayushraman07/blue-sentinel-mangrove-mrv)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![version](https://img.shields.io/badge/version-11.8.3-1f6f5b)](https://github.com/aayushraman07/blue-sentinel-mangrove-mrv)
+[![pytorch](https://img.shields.io/badge/PyTorch-2.1%2B-ee4c2c)](requirements.txt)
+[![license](https://img.shields.io/badge/license-MIT-8a5a12)](LICENSE)
+[![lfs](https://img.shields.io/badge/weights-Git%20LFS-1d4e89)](#get-the-weights)
 
-> **Research status:** experimental. The archived Kaggle run stopped during epoch 7 of 8, recorded a NaN training loss in epoch 5, and has no reported held-out test results. These artifacts support reproduction and diagnosis; they do not establish field accuracy or operational readiness.
+**Ayush Ashutosh Raman** · eight tropical deltas · Sentinel-1, Sentinel-2, ALOS-2, CHIRPS, NASADEM, WorldCover, GEDI
 
-## Repository contents
+---
 
-- **blue_sentinel_v11_kaggle.py** — Kaggle-ready training, evaluation, and export entry point.
-- **gee_dataset_builder_v11.py** — packs raw GEE raster exports into the model's NPZ scene format.
-- **OUTPUT/kaggle downloads/** — downloaded run, checkpoints, logs, metrics, and all six PNG figures.
-- **MODEL_CARD.md** — intended use, data split, results, and known limitations.
-- **CHANGELOG.md** — dates supported by author report or Git history.
-- **CITATION.cff** — software citation metadata.
+## Abstract
 
-The run reports 25.3 million parameters. Its log says two Tesla T4 devices were visible, while training used one T4 with batch size 2 and gradient accumulation 2. The run disabled species, damage, and risk heads because their labels were absent.
+Mangrove maps are usually one raster: extent, or loss, or biomass, each from its own model. Blue Sentinel is an attempt to make them one forward pass. A hierarchical selective-scan encoder reads a short time series of optical, radar, and context channels. A segmentation decoder reads the last date. A change decoder reads the absolute difference between the last date and the first, conditioned on how many years separate them. Carbon, canopy height, water depth, recovery, and a quality score are heads on the same trunk, and any head whose labels are absent switches itself off before the first step.
 
-## Project timeline
+The archived experiment trains that model for six completed epochs on five training deltas and two validation deltas, with the Zambezi held out and never scored. The best validation mIoU is **0.329**, at epoch 5. Permanent water is the class the model has learned (IoU 0.913). Both mangrove classes are still near the floor (IoU 0.0007 and 0.014). Epoch 5's training loss is non-finite. This repository is the model, the run, and the figures, organized so that gap can be inspected rather than smoothed over.
 
-| Month/date | Repository milestone |
+## System
+
+| | |
 |---|---|
-| February 2026 | Project work began (author-reported; no dated Git commit from February is preserved). |
-| 2026-11-09 | Earliest commit currently in Git history: v11.6.2. |
-| 2026-12-18 | v11.8.3 source and README snapshot committed. |
-| 2026-12-19 | The Kaggle output bundle was added to the repository. |
+| Parameters | 25.3 million, counted at the start of the archived run |
+| Input | `(T, 25, 192, 192)`, `T = 3` dates |
+| Encoder | 4 stages, widths 96 / 192 / 384 / 768, two state-space blocks each |
+| Scan | 4 spatial directions, plus time forward and backward |
+| Classes | Bare/built/agriculture, tidal water, permanent water, degraded mangrove, dense mangrove, other tree cover |
+| Heads | segmentation and deep supervision, species, change, change year, recovery, damage, quality, boundary, carbon, eco, risk, hydro, canopy |
+| Schedule that was run | 8 epochs planned, curriculum phases ending at epochs 2 and 5, batch 2, gradient accumulation 2, one Tesla T4 |
+| Selection | highest validation mIoU, EMA weights |
 
-Earlier v11.x version labels have no corresponding dated commits or release tags in this repository, so their dates are left unspecified.
+![Three stems, a four-stage state-space encoder, and two decoders](docs/figures/architecture.svg)
 
-## Archived run
+The tensor-level account is [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The Earth Engine sources, the eight boxes, and the label counts are [docs/DATA.md](docs/DATA.md).
 
-Dataset attached to the Kaggle kernel: **aayushraman07/fuckkn/mangrove-v11**. Eight AOIs were split geographically: five for training, two for validation, and one reserved test AOI. The artifacts contain validation metrics only; the reserved Zambezi test AOI has no reported evaluation.
+## What changed, and when
 
-| Epoch | Train loss | Val loss | Val mIoU | Best change F1 on validation |
-|---:|---:|---:|---:|---:|
-| 1 | 3.422 | 3.296 | 0.239 | -- |
-| 2 | 1.972 | 3.175 | 0.299 | -- |
-| 3 | 7.999 | 3.840 | 0.308 | 0.0228 at threshold 0.025 |
-| 4 | 2.980 | 2.895 | 0.308 | 0.0272 at threshold 0.05 |
-| 5 | NaN | 3.114 | **0.329** | 0.0331 at threshold 0.40 |
-| 6 | 11.168 | 10.385 | 0.286 | 0.0257 at threshold 0.025 |
+The author dates the start of the project to February 2026. The oldest file kept in the tree is 6 August 2026, and the dated record starts there. August is a five-day architecture search, from a Keras U-Net to a PyTorch selective scan. October merges that scan with the full monitoring suite. December is the Kaggle trainer, the tests, and this run.
 
-The best checkpoint was saved after epoch 5 by validation mIoU. Best-threshold F1 was selected on validation and is not an independent test estimate. At epoch 6, threshold-0.5 change F1 was 0.0091; the validation-selected threshold 0.025 gave F1 0.0257, precision 0.0130, and 7,742,506 false positives. The CSV marks epoch 5 train loss as NaN, while the saved training-curves PNG draws a finite-looking point there. The original PNG is preserved; use the CSV and raw log as the canonical values.
+![Development record from August to December 2026](docs/figures/lineage.svg)
 
-The label report shows zero mangrove pixels and zero positive change labels for Gulf Guayaquil and Mekong in the training split. At the best-mIoU epoch, validation IoU was 0.0007 for degraded mangrove and 0.0144 for dense mangrove. See **MODEL_CARD.md** before interpreting the checkpoint.
+| When | Milestone |
+|---|---|
+| 6–10 Aug 2026 | v3 dual-branch U-Net, v4 Swin, v5–v8 multi-task Blue Sentinel in Keras, v9 selective scan in PyTorch. Converters for the GeoTIFF exports. |
+| 26 Oct 2026 | v11. The v8 product surface on the v9 core. 25 channels, labels outside the cube, 14 heads. |
+| 9 Nov 2026 | First git snapshot, v11.6.2, already writing training curves and a dataset figure. |
+| 6–13 Dec 2026 | Resume, OOM, and label tests. Earth Engine dataset builder for the eight deltas. |
+| 18–19 Dec 2026 | v11.8.3 Kaggle edition. Six-class labels, geographic 5/2/1 split, archived run published with Git LFS. |
 
-## Figures from the archived run
+The file-by-file account, including the v11.4–v11.8 ladder that never received its own commits, is [docs/LINEAGE.md](docs/LINEAGE.md). Predecessors live in [archive/](archive/).
 
-The images are the generated run outputs. They describe the supplied data and validation diagnostics; they do not demonstrate generalization.
+## The archived run
 
-### Dataset and labels
+Hardware recorded in the log: PyTorch 2.11.0+cu128, `mamba_ssm` present, two Tesla T4 GPUs visible, training pinned to one. About 110 minutes per epoch. Six epochs finished. The log opens epoch 7 and stops inside it. `best_v11.pt` is the epoch-5 EMA checkpoint. `last_v11.pt` is the resume state from inside epoch 7.
 
-![Dataset overview across four AOIs](OUTPUT/kaggle%20downloads/dataset_overview.png)
+| Epoch | Phase | Train loss | Val loss | Val mIoU | Change F1 at the best validation threshold |
+|---:|---:|---:|---:|---:|---|
+| 1 | 1 | 3.422 | 3.296 | 0.239 | change head not trained yet |
+| 2 | 1 | 1.972 | 3.175 | 0.299 | change head not trained yet |
+| 3 | 2 | 7.999 | 3.840 | 0.308 | 0.0228 at 0.025 |
+| 4 | 2 | 2.980 | 2.895 | 0.308 | 0.0272 at 0.050 |
+| 5 | 2 | NaN | 3.114 | **0.329** | 0.0331 at 0.40 |
+| 6 | 3 | 11.168 | 10.385 | 0.286 | 0.0257 at 0.025 |
 
-![Class and change-label coverage by AOI](OUTPUT/kaggle%20downloads/label_coverage.png)
+Per-class validation IoU at epoch 5, the selected checkpoint:
 
-### Training and validation diagnostics
+| Bare / built / agri | Tidal water | Permanent water | Degraded mangrove | Dense mangrove | Other tree |
+|---:|---:|---:|---:|---:|---:|
+| 0.666 | 0.286 | 0.913 | 0.0007 | 0.014 | 0.094 |
 
-![Training and validation curves for six completed epochs](OUTPUT/kaggle%20downloads/training_curves.png)
+At epoch 6 the change head, scored on validation, sees 116,104 positive pixels and 11.3 million negatives. The threshold with the highest F1 on that same validation set is 0.025, with precision 0.013, recall 0.882, and 7.7 million false positives. A threshold chosen on the validation set is not a test result. Zambezi has no row in `epoch_metrics.jsonl`.
 
-![Per-task losses, class IoU, physical-unit errors, and change metrics](OUTPUT/kaggle%20downloads/diagnostic_curves.png)
+The training-curve PNG shipped by the run draws a finite-looking train-loss marker at epoch 5. The CSV and the log both say NaN. Use the table.
 
-![Validation confusion matrix saved after epoch 6](OUTPUT/kaggle%20downloads/confusion_val.png)
+### Figures
 
-![Change precision-recall and score distributions from the final diagnostics](OUTPUT/kaggle%20downloads/change_diagnostics.png)
+Dataset, four of the eight deltas, Sentinel-2 true colour against the six-class map. Gulf of Guayaquil, second row, has no mangrove class in the export.
 
-## Download and use the model
+![Sentinel-2 true colour, class maps, and overlays for four deltas](OUTPUT/kaggle%20downloads/dataset_overview.png)
 
-Install Git LFS before cloning so GitHub retrieves the checkpoint contents rather than only LFS pointer files.
+Where the labels actually are. Irrawaddy carries almost all training mangrove. Sundarbans carries almost all validation mangrove. Two training deltas contribute none.
 
-~~~bash
+![Label support by area of interest](OUTPUT/kaggle%20downloads/label_coverage.png)
+
+Loss, mIoU, learning rate, and the auxiliary errors. Shaded bands are the curriculum phases.
+
+![Training and validation curves](OUTPUT/kaggle%20downloads/training_curves.png)
+
+Per-task losses, per-class IoU, physical-unit errors, and the change curve.
+
+![Diagnostic curves](OUTPUT/kaggle%20downloads/diagnostic_curves.png)
+
+Confusion matrix written after epoch 6, which is not the selected checkpoint.
+
+![Validation confusion matrix](OUTPUT/kaggle%20downloads/confusion_val.png)
+
+Change precision–recall across thresholds, and the score histograms. The positive mass sits on top of a much larger negative mass at low scores.
+
+![Change diagnostics](OUTPUT/kaggle%20downloads/change_diagnostics.png)
+
+## Get the weights
+
+Both checkpoints are Git LFS objects, about 388 MB each. They are full training states: model, EMA, optimizer, scheduler, AMP scaler, task weights, RNG, and the micro-batch cursor. `load_checkpoint` prefers the EMA shadow.
+
+Install Git LFS before the clone. A clone without it succeeds and leaves pointer files where the weights should be.
+
+```bash
 git lfs install
 git clone https://github.com/aayushraman07/blue-sentinel-mangrove-mrv.git
 cd blue-sentinel-mangrove-mrv
 git lfs pull
-~~~
+```
 
-Install a PyTorch build compatible with your Python/CUDA environment, then the remaining packages:
+Check the archive against the sums that shipped with the run:
 
-~~~bash
+```bash
+cd "OUTPUT/kaggle downloads"
+sha256sum -c SHA256SUMS.txt
+```
+
+`best_v11.pt` is the checkpoint to evaluate. `last_v11.pt` is the checkpoint to resume.
+
+## Run it
+
+Python 3.10 or newer, PyTorch 2.1 or newer. The archived run used 2.11.0+cu128. Install a CUDA build of PyTorch that matches the machine first, then:
+
+```bash
 python -m pip install -r requirements.txt
-~~~
+```
 
-The archived run used PyTorch 2.11.0+cu128 with mamba_ssm available. For other CUDA/PyTorch combinations, install the matching PyTorch build first; the script's optional scan-kernel setup depends on the environment.
+A full-size CUDA run expects `mamba-ssm` and will try to install a matching wheel the first time `train` is called. Set `BS11_NO_AUTO_MAMBA=1` to refuse that. Rasterio is required for GeoTIFF export. Matplotlib is required for the figures.
 
-Evaluate the best checkpoint on a prepared test split in the model's scene format. Each AOI directory should contain dated step_YYYY.npz files.
+### Smoke test
 
-~~~bash
-python blue_sentinel_v11_kaggle.py eval --ckpt "OUTPUT/kaggle downloads/best_v11.pt" --test-dir /path/to/test-scenes
-~~~
+Builds a tiny synthetic scene and walks the training, evaluation, and export paths. This checks the install. It does not check the science.
 
-Export predictions for a prepared scene by supplying a reference GeoTIFF with the target georeferencing.
+```bash
+python blue_sentinel_v11_kaggle.py smoke
+```
 
-~~~bash
-python blue_sentinel_v11_kaggle.py export /path/to/scene /path/to/reference.tif OUTPUT/runs/predictions --ckpt "OUTPUT/kaggle downloads/best_v11.pt"
-~~~
+### Train
 
-The export path expects the same input channels and preprocessing as training. For raw Earth Engine exports, use the dataset builder and build mode first. An export completing successfully is not evidence of accuracy; compare predictions with an independent, documented test set.
+Point the script at scene folders of `step_YYYY.npz` files. On a GPU without `mamba-ssm`, the pure PyTorch scan is refused at production size unless you pass `--allow-slow-scan`.
 
-For Kaggle, attach the matching dataset and run the smoke mode before training. A smoke test checks code paths, not scientific validity. Diagnose the non-finite loss and data-label issues before resuming or presenting this checkpoint as a final model.
+```bash
+python blue_sentinel_v11_kaggle.py train \
+  --train-dir /path/to/train \
+  --val-dir /path/to/val \
+  --epochs 8 \
+  --batch-size 2 \
+  --grad-accum 2
+```
 
-## Reproducibility and paper readiness
+Resume continues at the next micro-batch, not the next epoch:
 
-The repository records the split and current metrics, but this run has no field-validated ground truth, no evaluated held-out test AOI, and no complete successful training schedule. Before making performance claims in a paper:
+```bash
+python blue_sentinel_v11_kaggle.py train --resume --ckpt "OUTPUT/kaggle downloads/last_v11.pt"
+```
 
-1. Verify label provenance and correct the zero-positive AOIs.
-2. Diagnose the non-finite loss and complete a stable, fully logged rerun.
-3. Evaluate the untouched Zambezi test AOI using a predeclared threshold; report per-class IoU, precision, recall, F1, and uncertainty intervals.
-4. Compare against baselines and ablations; use independent validation where available.
-5. Record dataset licenses, product versions, preprocessing, seeds, and environment details.
+### Evaluate
 
-See **CHANGELOG.md** for the project timeline. Dates for old version labels are not inferred from the version numbers.
+```bash
+python blue_sentinel_v11_kaggle.py eval \
+  --ckpt "OUTPUT/kaggle downloads/best_v11.pt" \
+  --test-dir /path/to/test
+```
+
+Prints per-class IoU, mIoU, change F1, and writes a confusion matrix beside the working directory.
+
+### Export a scene
+
+Needs a reference GeoTIFF for the georeferencing. The scene must be the same 25-channel schema the model trained on.
+
+```bash
+python blue_sentinel_v11_kaggle.py export \
+  /path/to/scene \
+  /path/to/reference.tif \
+  OUTPUT/runs/scene_name \
+  --ckpt "OUTPUT/kaggle downloads/best_v11.pt"
+```
+
+The folder receives class GeoTIFFs, probabilities, a change GeoJSON, `mrv_summary.csv`, a STAC item, and an HTML dashboard. Add `--gradcam` for a class activation figure. `--sar-only` and `--optical-only` zero the other modality at export time.
+
+### Build a dataset from Earth Engine
+
+```bash
+# Colab, after earthengine authenticate:
+#     gee_export_all(project="YOUR_GCLOUD_PROJECT")   inside gee_dataset_builder_v11.py
+
+python blue_sentinel_v11_kaggle.py build --raw-dir /path/to/geotiffs --out data/
+```
+
+### On Kaggle
+
+Paste the file into a notebook cell. Nothing runs on paste. In the next cell:
+
+```python
+main("smoke")
+main("train")
+main(["train", "--resume"])
+main(["eval", "--test-dir", "/kaggle/input/mangrove-v11/test"])
+main(["export", "/path/to/scene", "/path/to/ref.tif", "/kaggle/working/out"])
+```
+
+Or upload the file and call it as a script. Zip datasets under `/kaggle/input` are unpacked automatically. A flat directory of eight AOI folders is split 5/2/1 alphabetically into train, val, and test.
+
+Other modes: `benchmark`, `pretrain` (masked reconstruction of the encoder), `migrate-change-year`, `export-edge` (ONNX), `smooth` (Viterbi smoothing of a class-probability series). `--mirror` opts into DataParallel. The supported Kaggle path is one GPU.
+
+### Tests
+
+Five regression tests use synthetic scenes and a tiny width. They need the same PyTorch install. From the repository root:
+
+```bash
+python test_v11_targets.py
+python test_v11_memory.py
+python test_v11_oom.py
+python test_v11_resume.py
+python test_v11_epoch_resume.py
+```
+
+## Repository
+
+| Path | Role |
+|---|---|
+| `blue_sentinel_v11_kaggle.py` | Trainer, evaluator, exporter. Version 11.8.3. |
+| `gee_dataset_builder_v11.py` | Earth Engine export and NPZ packing. |
+| `OUTPUT/kaggle downloads/` | The run: both checkpoints, six figures, the CSV, the JSONL, the log, the normalization stats, the checksums. |
+| `docs/ARCHITECTURE.md` | Stems, scan, decoders, heads, losses. |
+| `docs/DATA.md` | Sensors, boxes, splits, label counts. |
+| `docs/LINEAGE.md` | August through December, file by file. |
+| `archive/` | v3 through the October v11 merge. |
+| `MODEL_CARD.md` | Intended use and the limits of this checkpoint. |
+| `CITATION.cff` | Citation metadata. |
+
+## Manuscript
+
+A faculty-review draft, dated 19 December 2026, audits this same run for Dr. Elumalaivasan P at SRM Institute of Science and Technology, Kattankulathur. It transcribes the tables above, separates the epoch-5 checkpoint from the epoch-6 diagnostics, and lists the label, optimization, and held-out-test work still required before a performance claim.
+
+[Blue Sentinel for Multi-Sensor Mangrove Monitoring (PDF)](papers/Blue_Sentinel_Preliminary_Research_Draft.pdf) · [Word](papers/Blue_Sentinel_Preliminary_Research_Draft.docx)
+
+The draft is a preliminary evaluation. It is not a journal submission, and it does not add a test result the run does not contain.
+
+## Citation
+
+```bibtex
+@software{raman2026bluesentinel,
+  author  = {Raman, Ayush Ashutosh},
+  title   = {Blue Sentinel: a multi-temporal mangrove mapping research prototype},
+  year    = {2026},
+  version = {11.8.3},
+  url     = {https://github.com/aayushraman07/blue-sentinel-mangrove-mrv},
+  license = {MIT}
+}
+```
+
+If you report a number from this repository, report the split, the epoch, and the fact that Zambezi was not evaluated.
+
+## Scope
+
+This checkpoint is a research artifact. It is not a source of field-validated mangrove extent, a biomass inventory, a carbon-credit methodology, or an alerting system. Auxiliary targets are proxies from the export, not plot networks. Two training areas contain no positive mangrove or change labels. The selected epoch has a non-finite training loss. Change thresholds in the table were chosen on the validation deltas.
+
+The honest next run is a finite loss, a corrected look at Guayaquil and the Mekong, and a predeclared threshold scored once on Zambezi.
+
+MIT. See [LICENSE](LICENSE).

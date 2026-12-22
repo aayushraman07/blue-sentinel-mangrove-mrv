@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 250" width="1120" height="250" role="img" aria-labelledby="ltitle">
+  <title id="ltitle">Blue Sentinel development record, August to December 2026</title>
+  <rect width="1120" height="250" fill="#f7f4ee"/>
+  <text x="36" y="36" fill="#1c1915" font-family="Georgia, 'Times New Roman', serif" font-size="18">What the source actually records</text>
+  <text x="36" y="58" fill="#5c564c" font-family="Georgia, serif" font-size="13">File dates and git history. August is an architecture search. October through December is the unified model and the Kaggle run.</text>
+  <line x1="48" y1="150" x2="1072" y2="150" stroke="#1c1915" stroke-width="1.2"/>
+
+  <g font-family="ui-monospace, Menlo, Consolas, monospace" font-size="11" fill="#1c1915">
+    <circle cx="120" cy="150" r="6" fill="#1f6f5b"/>
+    <text x="120" y="128" text-anchor="middle">6–10 Aug</text>
+    <text x="120" y="178" text-anchor="middle">v3 → v9</text>
+    <text x="120" y="194" text-anchor="middle" fill="#5c564c">Keras, then Mamba</text>
+
+    <circle cx="430" cy="150" r="6" fill="#1d4e89"/>
+    <text x="430" y="128" text-anchor="middle">26 Oct</text>
+    <text x="430" y="178" text-anchor="middle">v11 merge</text>
+    <text x="430" y="194" text-anchor="middle" fill="#5c564c">v8 suite + v9 core</text>
+
+    <circle cx="640" cy="150" r="6" fill="#6b3f86"/>
+    <text x="640" y="128" text-anchor="middle">9 Nov</text>
+    <text x="640" y="178" text-anchor="middle">v11.6.2</text>
+    <text x="640" y="194" text-anchor="middle" fill="#5c564c">first git snapshot</text>
+
+    <circle cx="900" cy="150" r="7" fill="#8a5a12"/>
+    <text x="900" y="128" text-anchor="middle">6–19 Dec</text>
+    <text x="900" y="178" text-anchor="middle">v11.8.3</text>
+    <text x="900" y="194" text-anchor="middle" fill="#5c564c">tests, data, archived run</text>
+  </g>
+  <text x="36" y="230" fill="#5c564c" font-family="Georgia, serif" font-size="12">The author places the start of the work in February 2026. The oldest file kept here is 6 August 2026, so the dated record begins there.</text>
+</svg>
