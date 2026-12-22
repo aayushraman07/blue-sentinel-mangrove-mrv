@@ -1,10 +1,12 @@
 # Model card: Blue Sentinel v11.8.3
 
+This card follows the short form used by model cards for research releases. The architecture is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The sensors and the label counts are in [docs/DATA.md](docs/DATA.md). How to load the checkpoint is on the [front page](README.md).
+
 ## Summary
 
 Blue Sentinel is a research prototype for multi-task analysis of multi-temporal satellite scenes. The Kaggle script accepts 25-channel input cubes with three temporal steps by default and contains a six-class land-cover segmentation head plus auxiliary heads.
 
-This card describes the archived Kaggle run in OUTPUT/kaggle downloads. It is not a claim of deployment readiness.
+This card describes the archived Kaggle run in `OUTPUT/kaggle downloads`. The weights are a training checkpoint selected by validation mIoU, not a field-validated map.
 
 ## Intended use
 
@@ -12,7 +14,7 @@ Use the code and archived run for research, debugging, and reproducibility work.
 
 ## Data and split
 
-The run log identifies the attached dataset as aayushraman07/fuckkn/mangrove-v11, with eight AOIs and 25 NPZ files.
+The run log identifies the attached Kaggle dataset as `mangrove-v11` (eight AOIs, 25 NPZ files). The full mount path is in `mangrove-sentinental-final.log`.
 
 | Split | AOIs |
 |---|---|

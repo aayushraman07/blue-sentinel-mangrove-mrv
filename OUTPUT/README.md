@@ -1,6 +1,8 @@
 # Archived Kaggle output
 
-This directory stores the downloaded artifacts for the Kaggle kernel aayushraman07/mangrove-sentinental-final. The subdirectory kaggle downloads is the output bundle for the v11.8.3 run; checksums are in SHA256SUMS.txt.
+This directory stores the downloaded artifacts for the Kaggle kernel that produced the v11.8.3 run. The subdirectory `kaggle downloads` is that bundle. Checksums are in `SHA256SUMS.txt`. The front page of the repository explains which file to load and how.
+
+The kernel log records the dataset mount path in full, including the Kaggle slug. That path is kept in the log so the run can be matched to the upload. It is an identifier, not a name to repeat.
 
 ## Run record
 

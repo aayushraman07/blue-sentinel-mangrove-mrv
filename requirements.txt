@@ -1,3 +1,7 @@
+# Blue Sentinel v11.8.3
+# Install a CUDA build of PyTorch that matches the machine before this file.
+# The archived run used torch 2.11.0+cu128. mamba-ssm is optional and is
+# fetched by the trainer on CUDA unless BS11_NO_AUTO_MAMBA=1.
 numpy
 torch>=2.1
 matplotlib
