@@ -1,11 +1,11 @@
 # Blue Sentinel
 
-### Multi-sensor research for tropical mangrove monitoring
+### Flagship research project · Multi-sensor mangrove monitoring
 
-Blue Sentinel v11.8.3 is a PyTorch research codebase for multi-temporal mangrove mapping and change analysis. It combines optical, radar, climate, and terrain inputs in a shared spatio-temporal state-space encoder, with segmentation and change decoders plus auxiliary prediction heads. This release brings the model, Earth Engine dataset builder, complete Kaggle run archive, and usage documentation together.
+Blue Sentinel v11.8.3 is a PyTorch research codebase for multi-temporal mangrove mapping and change analysis. Its shared spatio-temporal state-space encoder brings optical, radar, climate, and terrain inputs together across three dates. Segmentation and change decoders connect the shared representation to land-cover and change outputs. The repository brings together the Earth Engine dataset builder, training and export code, archived run artifacts, and documentation for the research workflow.
 
 [![version](https://img.shields.io/badge/version-11.8.3-1f6f5b)](https://github.com/aayushraman07/blue-sentinel-mangrove-mrv)
-[![research status](https://img.shields.io/badge/research-status%3A%20exploratory-c36b24)](#research-status)
+[![release type](https://img.shields.io/badge/release-research%20prototype-8a5a12)](#evaluation-status)
 [![pytorch](https://img.shields.io/badge/PyTorch-2.1%2B-ee4c2c)](requirements.txt)
 [![license](https://img.shields.io/badge/license-MIT-8a5a12)](LICENSE)
 [![lfs](https://img.shields.io/badge/weights-Git%20LFS-1d4e89)](#get-the-weights)
@@ -16,15 +16,15 @@ Blue Sentinel v11.8.3 is a PyTorch research codebase for multi-temporal mangrove
 
 ---
 
-## Research status
+## Research contributions
 
-> **Exploratory prototype; archived training is incomplete.** Six of eight planned epochs completed, and the run stopped during epoch 7. The epoch-5 training loss is NaN. At the selected checkpoint, validation IoU is 0.0007 for degraded mangrove and 0.0144 for dense mangrove. The reserved Zambezi test area has not been evaluated. These results are reported as observed; they do not establish field accuracy or generalization.
+- **Multi-sensor temporal encoding:** a shared representation for 25-channel optical, radar, climate, and terrain inputs across three dates.
+- **Multi-task mapping:** land-cover segmentation and change analysis, with auxiliary heads for quality, boundaries, hydro, canopy, carbon, and ecology.
+- **End-to-end research workflow:** Earth Engine data export, model training and evaluation, georeferenced exports, and an archived experiment with logs, metrics, figures, and checksums.
 
 ## Research overview
 
-The system explores a shared representation for multi-temporal optical, radar, and environmental inputs, with land-cover segmentation and temporal change analysis supported by auxiliary predictions. Fourteen output heads are defined in the architecture; ten task groups were active in the archived run. Species, damage, and risk were disabled because their required labels were unavailable.
-
-The archived experiment used five training AOIs and two validation AOIs. Its best validation mIoU was **0.329** at epoch 5, driven largely by permanent-water performance (IoU **0.913**). The two mangrove-class scores remain near zero. The repository documents the model, data pipeline, run artifacts, and failure signals so the experiment can be reproduced and reviewed in context.
+The research question is how a shared representation can combine multi-date optical, radar, and environmental inputs for land-cover mapping and change analysis. Fourteen output heads are defined in the architecture; ten task groups were active in the archived run. Species, damage, and risk were disabled because their required labels were unavailable. The data documentation records the five training AOIs, two validation AOIs, label coverage by region, and the reserved test area.
 
 ## System
 
@@ -61,7 +61,11 @@ Project notes place the start in February 2026. The oldest retained file is date
 
 The file-by-file account, including the v11.4–v11.8 ladder that never received its own commits, is [docs/LINEAGE.md](docs/LINEAGE.md). Predecessors live in [archive/](archive/).
 
-## The archived run
+## Evaluation status
+
+v11.8.3 is a research prototype. The archived run completed six of eight planned epochs. The selected checkpoint reached validation mIoU **0.329** at epoch 5; IoU for degraded and dense mangrove was **0.0007** and **0.0144**. The reserved Zambezi test area has not been evaluated, so field accuracy and generalization remain unestablished. The detailed run record below separates validation results from training and change-head diagnostics.
+
+## Evaluation and archived run
 
 Hardware recorded in the log: PyTorch 2.11.0+cu128, `mamba_ssm` present, two Tesla T4 GPUs visible, training pinned to one. About 110 minutes per epoch. Six epochs finished. The log opens epoch 7 and stops inside it. `best_v11.pt` is the epoch-5 EMA checkpoint. `last_v11.pt` is the resume state from inside epoch 7.
 
